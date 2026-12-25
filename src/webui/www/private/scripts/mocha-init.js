@@ -130,6 +130,7 @@ let autoTorrentManagementFN = () => {};
 let recheckFN = () => {};
 let reannounceFN = () => {};
 let setLocationFN = () => {};
+let moveTopLevelFolderFN = (direction) => {};
 let renameFN = () => {};
 let renameFilesFN = () => {};
 let startVisibleTorrentsFN = () => {};
@@ -725,6 +726,25 @@ const initializeWindows = () => {
             width: window.qBittorrent.Dialog.limitWidthToViewport(400),
             height: 130
         });
+    };
+
+    moveTopLevelFolderFN = (direction) => {
+        const hashes = torrentsTable.selectedRowsIds();
+        if (hashes.length <= 0)
+            return;
+
+        fetch("api/v2/torrents/moveTopLevelFolder", {
+                method: "POST",
+                body: new URLSearchParams({
+                    hashes: hashes.join("|"),
+                    direction: direction
+                })
+            })
+            .then(async (response) => {
+                if (!response.ok)
+                    alert(await response.text());
+                updateMainData();
+            });
     };
 
     renameFN = () => {
