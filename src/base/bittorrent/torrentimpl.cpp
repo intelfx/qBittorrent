@@ -77,6 +77,7 @@
 #include "peerinfo.h"
 #include "sessionimpl.h"
 #include "torrentfilepaths.h"
+#include "torrentnaming.h"
 #include "trackerentry.h"
 
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
@@ -375,6 +376,8 @@ TorrentImpl::TorrentImpl(SessionImpl *session, const lt::torrent_handle &nativeH
             const auto priority = LT::fromNative(filePriorities[LT::toUnderlyingType(nativeIndex)]);
             m_filePriorities.append(priority);
         }
+
+        m_automaticName = TorrentNaming::automaticName(m_torrentInfo.name(), m_torrentInfo.filePaths(), m_filePaths);
     }
 
     if (!params.comment.isEmpty())
@@ -429,7 +432,7 @@ QString TorrentImpl::name() const
         return m_name;
 
     if (hasMetadata())
-        return m_torrentInfo.name();
+        return m_automaticName;
 
     const QString name = QString::fromStdString(m_nativeStatus.name);
     if (!name.isEmpty())
@@ -1665,12 +1668,24 @@ qreal TorrentImpl::popularity() const
 
 void TorrentImpl::setName(const QString &name)
 {
-    if (m_name != name)
+    const QString ownName = hasMetadata() ? TorrentNaming::ownName(name, m_name, m_automaticName, m_automaticName) : name;
+    if (m_name != ownName)
     {
-        m_name = name;
+        m_name = ownName;
         deferredRequestResumeData();
         m_session->handleTorrentNameChanged(this);
     }
+}
+
+void TorrentImpl::updateAutomaticName()
+{
+    const QString automaticName = TorrentNaming::automaticName(m_torrentInfo.name(), m_torrentInfo.filePaths(), m_filePaths);
+    if (m_automaticName == automaticName)
+        return;
+
+    m_automaticName = automaticName;
+    if (m_name.isEmpty())
+        m_session->handleTorrentNameChanged(this);
 }
 
 bool TorrentImpl::setCategory(const QString &category)
@@ -2044,6 +2059,8 @@ void TorrentImpl::finishFilePathsJob()
             m_session->handleTorrentContentFileRenamed(this, index, oldFilePaths.at(index));
     }
 
+    updateAutomaticName();
+
     if (!isSuccessful)
         emit filePathsChangeFailed(tr("Failed to rename files of the torrent. See the log for details."));
 
@@ -2116,6 +2133,8 @@ void TorrentImpl::endReceivedMetadataHandling(const Path &savePath, const PathLi
 
         m_filePriorities.append(LT::fromNative(p.file_priorities[LT::toUnderlyingType(nativeIndex)]));
     }
+
+    m_automaticName = TorrentNaming::automaticName(m_torrentInfo.name(), m_torrentInfo.filePaths(), m_filePaths);
 
     m_session->applyFilenameFilter(m_filePaths, m_filePriorities);
     for (qsizetype i = 0; i < m_filePriorities.size(); ++i)
@@ -2657,6 +2676,10 @@ void TorrentImpl::handleFileRenamed(const lt::file_index_t nativeFileIndex, cons
 
             m_session->handleTorrentContentFileRenamed(this, fileIndex, oldFilePath);
         }
+
+        // Files of a folder are renamed one by one so top-level folder can only be determined after the last of them
+        if (m_renamingFiles.isEmpty())
+            updateAutomaticName();
     }
 
     while (!isMoveInProgress() && m_renamingFiles.isEmpty() && !m_moveFinishedTriggers.isEmpty())

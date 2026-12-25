@@ -117,6 +117,7 @@
 #include "torrentdescriptor.h"
 #include "torrentfilepaths.h"
 #include "torrentimpl.h"
+#include "torrentnaming.h"
 #include "tracker.h"
 #include "trackerentry.h"
 #include "trackerentrystatus.h"
@@ -2979,17 +2980,8 @@ bool SessionImpl::addTorrent_impl(const TorrentDescriptor &torrentDescr, const A
                     , loadTorrentParams.contentLayout, torrentInfo.name());
         }
 
-        // if torrent name wasn't explicitly set we handle the case of
-        // initial renaming of torrent content and rename torrent accordingly
-        if (loadTorrentParams.name.isEmpty())
-        {
-            QString contentName = Path::findRootFolder(filePaths).toString();
-            if (contentName.isEmpty() && (filePaths.size() == 1))
-                contentName = filePaths.at(0).filename();
-
-            if (!contentName.isEmpty() && (contentName != torrentInfo.name()))
-                loadTorrentParams.name = contentName;
-        }
+        loadTorrentParams.name = TorrentNaming::ownName(loadTorrentParams.name, {}, torrentInfo.name()
+                , TorrentNaming::automaticName(torrentInfo.name(), torrentInfo.filePaths(), filePaths));
 
         const auto nativeIndexes = torrentInfo.nativeIndexes();
 
@@ -3026,11 +3018,6 @@ bool SessionImpl::addTorrent_impl(const TorrentDescriptor &torrentDescr, const A
         }
 
         Q_ASSERT(p.ti);
-    }
-    else
-    {
-        if (loadTorrentParams.name.isEmpty() && !p.name.empty())
-            loadTorrentParams.name = QString::fromStdString(p.name);
     }
 
     if (isAddTrackersEnabled() && !(hasMetadata && p.ti->priv()))
