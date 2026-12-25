@@ -7,6 +7,7 @@ include_directories("../src")
 
 set(testFiles
     testalgorithm.cpp
+    testbittorrentfilerenameplan.cpp
     testbittorrentpeeraddress.cpp
     testbittorrenttorrentdescriptor.cpp
     testbittorrenttorrentfilepaths.cpp
