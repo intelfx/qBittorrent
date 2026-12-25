@@ -113,6 +113,7 @@ private slots:
     void renameFileAction();
     void renameFolderAction();
     void setFilePathsAction();
+    void moveTopLevelFolderAction();
     void exportAction();
     void SSLParametersAction();
     void setSSLParametersAction();

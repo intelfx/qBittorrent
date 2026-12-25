@@ -2280,6 +2280,36 @@ void TorrentsController::setFilePathsAction()
     setResult(QString());
 }
 
+void TorrentsController::moveTopLevelFolderAction()
+{
+    requireParams({u"hashes"_s, u"direction"_s});
+
+    const QString direction = params()[u"direction"_s];
+    if ((direction != u"in") && (direction != u"out"))
+        throw APIError(APIErrorType::BadParams, tr("`direction` must be either `in` or `out`"));
+
+    const auto move = (direction == u"in")
+            ? BitTorrent::TopLevelFolderMove::IntoLocation : BitTorrent::TopLevelFolderMove::OutOfLocation;
+
+    QStringList errorMessages;
+    applyToTorrents(params()[u"hashes"_s].split(u'|'), [move, &errorMessages](BitTorrent::Torrent *const torrent)
+    {
+        try
+        {
+            torrent->moveTopLevelFolder(move);
+        }
+        catch (const RuntimeError &error)
+        {
+            errorMessages.append(torrent->name() + u": " + error.message());
+        }
+    });
+
+    if (!errorMessages.isEmpty())
+        throw APIError(APIErrorType::Conflict, errorMessages.join(u'\n'));
+
+    setResult(QString());
+}
+
 void TorrentsController::exportAction()
 {
     requireParams({u"hash"_s});
