@@ -37,6 +37,7 @@
 #include <QFileInfo>
 #include <QFuture>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
 #include <QRegularExpression>
@@ -171,6 +172,32 @@ namespace
     using Utils::String::parseDouble;
 
     const QSet<QString> SUPPORTED_WEB_SEED_SCHEMES {u"http"_s, u"https"_s, u"ftp"_s};
+
+    // `filePathsParam` is a JSON array that contains new path of each file, or `null` if it shouldn't be changed
+    PathList parseFilePaths(const QString &filePathsParam, const PathList &currentFilePaths)
+    {
+        const QJsonDocument json = QJsonDocument::fromJson(filePathsParam.toUtf8());
+        if (!json.isArray())
+            throw APIError(APIErrorType::BadParams, TorrentsController::tr("`filePaths` must be a JSON array"));
+
+        const QJsonArray jsonArray = json.array();
+        if (jsonArray.size() != currentFilePaths.size())
+            throw APIError(APIErrorType::BadParams, TorrentsController::tr("Length of `filePaths` must equal number of files in torrent"));
+
+        PathList filePaths = currentFilePaths;
+        for (qsizetype i = 0; i < jsonArray.size(); ++i)
+        {
+            const QJsonValue value = jsonArray.at(i);
+            if (value.isNull())
+                continue;
+            if (!value.isString())
+                throw APIError(APIErrorType::BadParams, TorrentsController::tr("`filePaths` must only contain strings and nulls"));
+
+            filePaths[i] = Path(value.toString());
+        }
+
+        return filePaths;
+    }
 
     template <typename Func>
     void applyToTorrents(const QStringList &idList, Func func)
@@ -2195,6 +2222,33 @@ void TorrentsController::renameFolderAction()
     try
     {
         torrent->renameFolder(oldPath, newPath);
+    }
+    catch (const RuntimeError &error)
+    {
+        throw APIError(APIErrorType::Conflict, error.message());
+    }
+
+    setResult(QString());
+}
+
+void TorrentsController::setFilePathsAction()
+{
+    requireParams({u"hash"_s, u"filePaths"_s});
+
+    const auto id = BitTorrent::TorrentID::fromString(params()[u"hash"_s]);
+    BitTorrent::Torrent *const torrent = BitTorrent::Session::instance()->getTorrent(id);
+    if (!torrent)
+        throw APIError(APIErrorType::NotFound);
+
+    const PathList filePaths = parseFilePaths(params()[u"filePaths"_s], torrent->filePaths());
+    const QString name = params()[u"name"_s].trimmed();
+
+    try
+    {
+        if (name.isEmpty())
+            torrent->setFilePaths(filePaths);
+        else
+            torrent->setNameAndFilePaths(name, filePaths);
     }
     catch (const RuntimeError &error)
     {
