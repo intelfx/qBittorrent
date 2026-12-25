@@ -79,6 +79,12 @@ namespace BitTorrent
         Q_ENUM_NS(TorrentOperatingMode)
     }
 
+    enum class TopLevelFolderMove
+    {
+        IntoLocation, // "/path" + "folder/file" -> "/path/folder" + "file"
+        OutOfLocation // "/path/folder" + "file" -> "/path" + "folder/file"
+    };
+
     enum class TorrentState
     {
         Unknown = -1,
@@ -279,6 +285,9 @@ namespace BitTorrent
         // Torrent is renamed only if its files are renamed successfully.
         // Throws `RuntimeError` in the same cases as `setFilePaths()`.
         virtual void setNameAndFilePaths(const QString &name, const PathList &newFilePaths) = 0;
+        // Changes both save path and file paths so that files stay where they are.
+        // Throws `RuntimeError` if it isn't possible.
+        virtual void moveTopLevelFolder(TopLevelFolderMove move) = 0;
         virtual void setSequentialDownload(bool enable) = 0;
         virtual void setFirstLastPiecePriority(bool enabled) = 0;
         virtual void stop() = 0;
