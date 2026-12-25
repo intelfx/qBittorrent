@@ -2405,6 +2405,34 @@ window.qBittorrent.DynamicTable ??= (() => {
         fileNameColumn = "name";
         headerCheckboxClickHandler = null;
         headerCheckboxId = "tristateCb";
+        #rowIds = new Map();
+        #nextRowId = 0;
+
+        /**
+         * Returns the same row ID for the same key until the table is cleared,
+         * so the state of the row is preserved when other rows are added or removed
+         */
+        getRowIdByKey(key) {
+            let rowId = this.#rowIds.get(key);
+            if (rowId === undefined) {
+                rowId = this.#nextRowId;
+                ++this.#nextRowId;
+                this.#rowIds.set(key, rowId);
+            }
+            return rowId;
+        }
+
+        /**
+         * Makes the row ID of `oldKey` belong to `newKey`, unless the latter already has its own one
+         */
+        changeRowKey(oldKey, newKey) {
+            const rowId = this.#rowIds.get(oldKey);
+            if ((rowId === undefined) || this.#rowIds.has(newKey))
+                return;
+
+            this.#rowIds.delete(oldKey);
+            this.#rowIds.set(newKey, rowId);
+        }
 
         updateHeaderCheckbox() {
             const checkbox = document.getElementById(this.headerCheckboxId);
@@ -2551,9 +2579,26 @@ window.qBittorrent.DynamicTable ??= (() => {
             }
         }
 
+        updateTable(fullUpdate = false) {
+            super.updateTable(fullUpdate);
+
+            // collapsed rows are filtered out when using virtual list
+            if (this.useVirtualList || !this.supportCollapsing)
+                return;
+
+            const hiddenNodes = new Set();
+            for (const node of this.fileTree.toArray()) {
+                const shouldHide = hiddenNodes.has(node.root) || this.isCollapsed(node.root.rowId);
+                if (shouldHide)
+                    hiddenNodes.add(node);
+                this.#updateNodeVisibility(node, shouldHide);
+            }
+        }
+
         clear() {
             super.clear();
             this.collapseState.clear();
+            this.#rowIds.clear();
         }
 
         expandFolder(id) {
@@ -2603,6 +2648,13 @@ window.qBittorrent.DynamicTable ??= (() => {
             this.fileTree.setRoot(root);
             for (const node of root.children)
                 this.#addNodeToTable(node, 0, root);
+
+            for (const rowId of [...this.getRowIds()]) {
+                if (this.getNode(rowId) === null) {
+                    this.rows.delete(rowId);
+                    this.collapseState.delete(Number(rowId));
+                }
+            }
         }
 
         #addNodeToTable(node, depth, parent) {

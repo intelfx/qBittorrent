@@ -296,9 +296,42 @@ window.qBittorrent.TorrentContent ??= (() => {
         torrentFilesTable.updateHeaderCheckbox();
     };
 
+    // files are identified by their index and folders are identified by their path
+    const folderKey = (path) => `${path}${window.qBittorrent.Filesystem.PathSeparator}`;
+
+    /**
+     * Returns the innermost folder first
+     */
+    const getParentFolders = (path) => {
+        const folders = [];
+        for (let folder = window.qBittorrent.Filesystem.folderName(path); folder !== ""; folder = window.qBittorrent.Filesystem.folderName(folder))
+            folders.push(folder);
+        return folders;
+    };
+
+    /**
+     * Makes renamed folders keep their rows
+     */
+    const updateFolderKeys = (rows) => {
+        const oldPaths = new Map(torrentFilesTable.getFileTreeArray().filter(node => !node.isFolder).map(node => [node.fileId, node.path]));
+        const folders = new Set(rows.flatMap(row => getParentFolders(row.fileName)));
+
+        for (const row of rows) {
+            const oldPath = oldPaths.get(row.fileId);
+            if ((oldPath === undefined) || (oldPath === row.fileName))
+                continue;
+
+            const newFolders = getParentFolders(row.fileName);
+            for (const [i, oldFolder] of getParentFolders(oldPath).entries()) {
+                if ((i < newFolders.length) && !folders.has(oldFolder))
+                    torrentFilesTable.changeRowKey(folderKey(oldFolder), folderKey(newFolders[i]));
+            }
+        }
+    };
+
     const addRowsToTable = (rows) => {
         const selectedFiles = torrentFilesTable.selectedRowsIds();
-        let rowId = 0;
+        updateFolderKeys(rows);
 
         const rootNode = new window.qBittorrent.FileTree.FolderNode();
 
@@ -328,11 +361,9 @@ window.qBittorrent.TorrentContent ??= (() => {
                         ? folderName
                         : [parent.path, folderName].join(window.qBittorrent.Filesystem.PathSeparator);
                     folderNode.name = folderName;
-                    folderNode.rowId = rowId;
+                    folderNode.rowId = torrentFilesTable.getRowIdByKey(folderKey(folderNode.path));
                     folderNode.root = parent;
                     parent.addChild(folderNode);
-
-                    ++rowId;
                 }
 
                 parent = folderNode;
@@ -342,7 +373,7 @@ window.qBittorrent.TorrentContent ??= (() => {
             const childNode = new window.qBittorrent.FileTree.FileNode();
             childNode.name = row.name;
             childNode.path = row.fileName;
-            childNode.rowId = rowId;
+            childNode.rowId = torrentFilesTable.getRowIdByKey(row.fileId);
             childNode.fileId = row.fileId;
             childNode.size = row.size;
             childNode.checked = isChecked;
@@ -351,15 +382,14 @@ window.qBittorrent.TorrentContent ??= (() => {
             childNode.availability = row.availability;
             childNode.root = parent;
             parent.addChild(childNode);
-
-            ++rowId;
         }
 
         torrentFilesTable.populateTable(rootNode);
         torrentFilesTable.updateTable();
 
-        if (selectedFiles.length > 0)
-            torrentFilesTable.reselectRows(selectedFiles);
+        const remainingSelectedFiles = selectedFiles.filter(rowId => torrentFilesTable.getNode(rowId) !== null);
+        if (remainingSelectedFiles.length > 0)
+            torrentFilesTable.reselectRows(remainingSelectedFiles);
     };
 
     const filesPriorityMenuClicked = (priority) => {
