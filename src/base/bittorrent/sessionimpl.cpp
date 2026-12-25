@@ -115,6 +115,7 @@
 #include "resumedatastorage.h"
 #include "torrentcontentremover.h"
 #include "torrentdescriptor.h"
+#include "torrentfilepaths.h"
 #include "torrentimpl.h"
 #include "tracker.h"
 #include "trackerentry.h"
@@ -2974,20 +2975,8 @@ bool SessionImpl::addTorrent_impl(const TorrentDescriptor &torrentDescr, const A
         filePaths = addTorrentParams.filePaths;
         if (filePaths.isEmpty())
         {
-            filePaths = torrentInfo.filePaths();
-            if (loadTorrentParams.contentLayout != TorrentContentLayout::Original)
-            {
-                const Path originalRootFolder = Path::findRootFolder(filePaths);
-                const auto originalContentLayout = (originalRootFolder.isEmpty()
-                        ? TorrentContentLayout::NoSubfolder : TorrentContentLayout::Subfolder);
-                if (loadTorrentParams.contentLayout != originalContentLayout)
-                {
-                    if (loadTorrentParams.contentLayout == TorrentContentLayout::NoSubfolder)
-                        Path::stripRootFolder(filePaths);
-                    else
-                        Path::addRootFolder(filePaths, filePaths.at(0).removedExtension());
-                }
-            }
+            filePaths = FilePaths::applyContentLayout(torrentInfo.filePaths()
+                    , loadTorrentParams.contentLayout, torrentInfo.name());
         }
 
         // if torrent name wasn't explicitly set we handle the case of

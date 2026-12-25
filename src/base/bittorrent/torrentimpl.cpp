@@ -76,6 +76,7 @@
 #include "peeraddress.h"
 #include "peerinfo.h"
 #include "sessionimpl.h"
+#include "torrentfilepaths.h"
 #include "trackerentry.h"
 
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
@@ -2466,19 +2467,8 @@ void TorrentImpl::handleSaveResumeData(lt::add_torrent_params params)
                 filePaths[i] = Path(it->second);
         }
 
-        if (needApplyContentLayout && (m_contentLayout != TorrentContentLayout::Original))
-        {
-            const Path originalRootFolder = Path::findRootFolder(filePaths);
-            const auto originalContentLayout = (originalRootFolder.isEmpty()
-                    ? TorrentContentLayout::NoSubfolder : TorrentContentLayout::Subfolder);
-            if (m_contentLayout != originalContentLayout)
-            {
-                if (m_contentLayout == TorrentContentLayout::NoSubfolder)
-                    Path::stripRootFolder(filePaths);
-                else
-                    Path::addRootFolder(filePaths, filePaths.at(0).removedExtension());
-            }
-        }
+        if (needApplyContentLayout)
+            filePaths = FilePaths::applyContentLayout(filePaths, m_contentLayout, metadata.name());
 
         m_session->findIncompleteFiles(savePath(), downloadPath(), filePaths).then(this
                 , [this](const FileSearchResult &result)

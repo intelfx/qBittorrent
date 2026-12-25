@@ -59,6 +59,7 @@
 #include "base/bittorrent/torrentcontenthandler.h"
 #include "base/bittorrent/torrentcontentlayout.h"
 #include "base/bittorrent/torrentdescriptor.h"
+#include "base/bittorrent/torrentfilepaths.h"
 #include "base/global.h"
 #include "base/preferences.h"
 #include "base/settingsstorage.h"
@@ -159,8 +160,6 @@ private:
     PathList &m_filePaths;
     QList<BitTorrent::DownloadPriority> &m_filePriorities;
     std::function<void ()> m_onFilePrioritiesChanged;
-    Path m_originalRootFolder;
-    BitTorrent::TorrentContentLayout m_currentContentLayout;
 };
 
 struct AddNewTorrentDialog::Context
@@ -807,6 +806,7 @@ void AddNewTorrentDialog::setupTreeview()
     const auto &torrentInfo = *torrentDescr.info();
 
     BitTorrent::AddTorrentParams &addTorrentParams = m_currentContext->torrentParams;
+    const bool needApplyContentLayout = addTorrentParams.filePaths.isEmpty();
     if (addTorrentParams.filePaths.isEmpty())
         addTorrentParams.filePaths = torrentInfo.filePaths();
 
@@ -834,8 +834,8 @@ void AddNewTorrentDialog::setupTreeview()
     m_contentAdaptor = std::make_unique<TorrentContentAdaptor>(torrentInfo, addTorrentParams.filePaths
             , addTorrentParams.filePriorities, [this] { updateDiskSpaceLabel(); });
 
-    const auto contentLayout = static_cast<BitTorrent::TorrentContentLayout>(m_ui->contentLayoutComboBox->currentIndex());
-    m_contentAdaptor->applyContentLayout(contentLayout);
+    if (needApplyContentLayout)
+        contentLayoutChanged();
 
     if (BitTorrent::Session::instance()->isExcludedFileNamesEnabled())
     {
@@ -890,11 +890,6 @@ AddNewTorrentDialog::TorrentContentAdaptor::TorrentContentAdaptor(const BitTorre
     , m_onFilePrioritiesChanged {std::move(onFilePrioritiesChanged)}
 {
     Q_ASSERT(filePaths.isEmpty() || (filePaths.size() == m_torrentInfo.filesCount()));
-
-    m_originalRootFolder = Path::findRootFolder(m_torrentInfo.filePaths());
-    m_currentContentLayout = (m_originalRootFolder.isEmpty()
-            ? BitTorrent::TorrentContentLayout::NoSubfolder
-            : BitTorrent::TorrentContentLayout::Subfolder);
 
     if (const int fileCount = filesCount(); !m_filePriorities.isEmpty() && (fileCount >= 0))
         m_filePriorities.resize(fileCount, BitTorrent::DownloadPriority::Normal);
@@ -984,32 +979,7 @@ void AddNewTorrentDialog::TorrentContentAdaptor::applyContentLayout(const BitTor
     Q_ASSERT(hasMetadata());
     Q_ASSERT(!m_filePaths.isEmpty());
 
-    const auto originalContentLayout = (m_originalRootFolder.isEmpty()
-            ? BitTorrent::TorrentContentLayout::NoSubfolder
-            : BitTorrent::TorrentContentLayout::Subfolder);
-    const auto newContentLayout = ((contentLayout == BitTorrent::TorrentContentLayout::Original)
-            ? originalContentLayout : contentLayout);
-    if (newContentLayout != m_currentContentLayout)
-    {
-        const PathList oldFilePaths = m_filePaths;
-
-        if (newContentLayout == BitTorrent::TorrentContentLayout::NoSubfolder)
-        {
-            Path::stripRootFolder(m_filePaths);
-        }
-        else
-        {
-            const auto rootFolder = ((originalContentLayout == BitTorrent::TorrentContentLayout::Subfolder)
-                    ? m_originalRootFolder : m_filePaths.at(0).removedExtension());
-            Path::addRootFolder(m_filePaths, rootFolder);
-        }
-
-        m_currentContentLayout = newContentLayout;
-
-        const qsizetype filesCount = m_filePaths.size();
-        for (int i = 0; i < filesCount; ++i)
-            emit fileRenamed(i, oldFilePaths.at(i));
-    }
+    doSetFilePaths(BitTorrent::FilePaths::applyContentLayout(m_torrentInfo.filePaths(), contentLayout, m_torrentInfo.name()));
 }
 
 void AddNewTorrentDialog::TorrentContentAdaptor::prioritizeFiles(const QList<BitTorrent::DownloadPriority> &priorities)
