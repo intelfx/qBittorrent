@@ -29,12 +29,16 @@
 
 #pragma once
 
+#include <functional>
+
 #include <QTreeView>
 
 #include "base/bittorrent/downloadpriority.h"
+#include "base/bittorrent/torrentfilepaths.h"
 #include "base/pathfwd.h"
 #include "filterpatternformat.h"
 
+class QLineEdit;
 class QShortcut;
 
 namespace BitTorrent
@@ -119,6 +123,13 @@ private:
     void copyFullPath(const QModelIndex &index);
     void openSelectedFile();
     void renameSelectedFile();
+    PathList selectedEntries() const;
+    bool changeFilePaths(const PathList &newFilePaths, const PathList &entriesToSelect);
+    void selectMovedEntries();
+    void openMoveDialog(const QString &title, const QString &label, const QString &text
+            , const std::function<QList<BitTorrent::FilePaths::EntryMove> (const QString &text)> &getMoves
+            , const std::function<void (QLineEdit *lineEdit)> &setupLineEdit);
+    void moveSelectedEntries();
     void batchRenameFiles();
     void applyPriorities(BitTorrent::DownloadPriority priority);
     void applyPrioritiesByOrder();
@@ -130,6 +141,7 @@ private:
 
     TorrentContentModel *m_model;
     TorrentContentFilterModel *m_filterModel;
+    PathList m_entriesToSelect;
     DoubleClickAction m_doubleClickAction = DoubleClickAction::Rename;
     ColumnsVisibilityMode m_columnsVisibilityMode = ColumnsVisibilityMode::Editable;
     QShortcut *m_openFileHotkeyEnter = nullptr;

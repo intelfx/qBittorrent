@@ -29,8 +29,11 @@
 
 #include "torrentcontentwidget.h"
 
+#include <utility>
+
 #include <QApplication>
 #include <QClipboard>
+#include <QCompleter>
 #include <QDir>
 #include <QHeaderView>
 #include <QKeyEvent>
@@ -43,9 +46,12 @@
 #include <QWheelEvent>
 
 #include "base/bittorrent/torrentcontenthandler.h"
+#include "base/exceptions.h"
+#include "base/global.h"
 #include "base/path.h"
 #include "base/utils/string.h"
 #include "autoexpandabledialog.h"
+#include "checkedinputdialog.h"
 #include "raisedmessagebox.h"
 #include "torrentcontentfiltermodel.h"
 #include "torrentcontentitemdelegate.h"
@@ -114,9 +120,17 @@ TorrentContentWidget::TorrentContentWidget(QWidget *parent)
 
 void TorrentContentWidget::setContentHandler(BitTorrent::TorrentContentHandler *contentHandler)
 {
+    if (BitTorrent::TorrentContentHandler *oldContentHandler = m_model->contentHandler())
+        oldContentHandler->disconnect(this);
+    m_entriesToSelect.clear();
+
     m_model->setContentHandler(contentHandler);
     if (!contentHandler)
         return;
+
+    // The model has to be connected first so its items are already updated when these signals are handled
+    connect(contentHandler, &BitTorrent::TorrentContentHandler::filePathsChanged, this, &TorrentContentWidget::selectMovedEntries);
+    connect(contentHandler, &BitTorrent::TorrentContentHandler::filePathsChangeFailed, this, [this] { m_entriesToSelect.clear(); });
 }
 
 BitTorrent::TorrentContentHandler *TorrentContentWidget::contentHandler() const
@@ -294,6 +308,144 @@ void TorrentContentWidget::renameSelectedFile()
     model()->setData(modelIndex, newName);
 }
 
+PathList TorrentContentWidget::selectedEntries() const
+{
+    PathList entries;
+    for (const QModelIndex &index : asConst(selectionModel()->selectedRows(Name)))
+        entries.append(getItemPath(index));
+
+    return BitTorrent::FilePaths::topmostEntries(entries);
+}
+
+bool TorrentContentWidget::changeFilePaths(const PathList &newFilePaths, const PathList &entriesToSelect)
+{
+    m_entriesToSelect = entriesToSelect;
+    try
+    {
+        contentHandler()->setFilePaths(newFilePaths);
+    }
+    catch (const RuntimeError &error)
+    {
+        m_entriesToSelect.clear();
+        RaisedMessageBox::warning(this, tr("Rename error"), error.message());
+        return false;
+    }
+
+    return true;
+}
+
+void TorrentContentWidget::selectMovedEntries()
+{
+    const PathList entries = std::exchange(m_entriesToSelect, {});
+    if (entries.isEmpty())
+        return;
+
+    clearSelection();
+    bool isFirst = true;
+    for (const Path &entry : entries)
+    {
+        const QModelIndex index = m_filterModel->mapFromSource(m_model->index(entry));
+        if (!index.isValid())
+            continue;
+
+        for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent())
+            expand(parent);
+
+        if (isFirst)
+        {
+            selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+            scrollTo(index);
+            isFirst = false;
+        }
+        selectionModel()->select(index, (QItemSelectionModel::Select | QItemSelectionModel::Rows));
+    }
+}
+
+void TorrentContentWidget::openMoveDialog(const QString &title, const QString &label, const QString &text
+        , const std::function<QList<BitTorrent::FilePaths::EntryMove> (const QString &text)> &getMoves
+        , const std::function<void (QLineEdit *lineEdit)> &setupLineEdit)
+{
+    const auto check = [this, getMoves](const QString &text) -> CheckedInputDialog::CheckResult
+    {
+        const PathList filePaths = contentHandler()->filePaths();
+        const PathList newFilePaths = BitTorrent::FilePaths::moveEntries(filePaths, getMoves(text));
+
+        int changedFilesCount = 0;
+        for (qsizetype i = 0; i < filePaths.size(); ++i)
+        {
+            if (filePaths.at(i).data() != newFilePaths.at(i).data())
+                ++changedFilesCount;
+        }
+
+        if (changedFilesCount == 0)
+            return {};
+
+        if (const auto result = BitTorrent::FilePaths::check(newFilePaths); !result)
+            return {.isAcceptable = false, .message = result.error()};
+
+        return {.isAcceptable = true, .message = tr("%n file(s) will be moved.", nullptr, changedFilesCount)};
+    };
+
+    auto *dialog = new CheckedInputDialog(title, label, text, check, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    setupLineEdit(dialog->lineEdit());
+    // The dialog refers to the current content
+    connect(m_model, &QAbstractItemModel::modelAboutToBeReset, dialog, &QDialog::reject);
+    connect(dialog, &QDialog::accepted, this, [this, dialog, getMoves]
+    {
+        const QList<BitTorrent::FilePaths::EntryMove> moves = getMoves(dialog->text());
+        PathList entriesToSelect;
+        for (const BitTorrent::FilePaths::EntryMove &move : moves)
+            entriesToSelect.append(move.to);
+
+        changeFilePaths(BitTorrent::FilePaths::moveEntries(contentHandler()->filePaths(), moves), entriesToSelect);
+    });
+    dialog->open();
+}
+
+void TorrentContentWidget::moveSelectedEntries()
+{
+    const PathList entries = selectedEntries();
+    if (entries.isEmpty())
+        return;
+
+    // Single entry gets the path that is entered by the user, several ones are moved into the entered folder
+    const bool isSingleEntry = (entries.size() == 1);
+    const auto getMoves = [entries, isSingleEntry](const QString &text) -> QList<BitTorrent::FilePaths::EntryMove>
+    {
+        const Path path {text};
+        if (!isSingleEntry || text.endsWith(u'/'))
+            return BitTorrent::FilePaths::movesIntoFolder(entries, path);
+
+        return {{.from = entries.first(), .to = path}};
+    };
+
+    const auto setupLineEdit = [this, entries, isSingleEntry](QLineEdit *lineEdit)
+    {
+        QSet<QString> folders;
+        for (const Path &filePath : asConst(contentHandler()->filePaths()))
+        {
+            for (Path folder = filePath.parentPath(); !folder.isEmpty(); folder = folder.parentPath())
+                folders.insert(folder.data() + u'/');
+        }
+
+        QStringList completions {folders.cbegin(), folders.cend()};
+        completions.sort();
+        lineEdit->setCompleter(new QCompleter(completions, lineEdit));
+
+        if (isSingleEntry)
+        {
+            const auto nameLength = static_cast<int>(entries.first().filename().size());
+            lineEdit->setSelection((lineEdit->text().size() - nameLength), nameLength);
+        }
+    };
+
+    openMoveDialog(tr("Move")
+            , (isSingleEntry ? tr("New path:") : tr("Move into folder (empty for the top level):"))
+            , (isSingleEntry ? entries.first() : BitTorrent::FilePaths::commonParent(entries).value_or(Path())).data()
+            , getMoves, setupLineEdit);
+}
+
 void TorrentContentWidget::batchRenameFiles()
 {
     const QModelIndexList selectedRows = selectionModel()->selectedRows();
@@ -448,6 +600,8 @@ void TorrentContentWidget::displayContextMenu()
 
     menu->addAction(UIThemeManager::instance()->getIcon(u"edit-rename"_s), tr("Batch rename...")
             , this, &TorrentContentWidget::batchRenameFiles);
+    menu->addAction(UIThemeManager::instance()->getIcon(u"directory"_s), tr("Move...")
+            , this, &TorrentContentWidget::moveSelectedEntries);
     menu->addSeparator();
 
     QMenu *subMenu = menu->addMenu(tr("Priority"));
