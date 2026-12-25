@@ -53,6 +53,7 @@
 #include "base/bittorrent/sslparameters.h"
 #include "base/bittorrent/torrent.h"
 #include "base/bittorrent/torrentdescriptor.h"
+#include "base/bittorrent/torrentfilepaths.h"
 #include "base/bittorrent/trackerentry.h"
 #include "base/bittorrent/trackerentrystatus.h"
 #include "base/interfaces/iapplication.h"
@@ -1223,6 +1224,15 @@ void TorrentsController::addAction()
     if (!downloaderParam.isEmpty() && !SearchPluginManager::instance()->allPlugins().contains(downloaderParam))
         throw APIError(APIErrorType::BadParams, tr("`downloader` must be a valid search plugin"));
 
+    const QString filePathsParam = params()[u"filePaths"_s];
+    if (!filePathsParam.isEmpty())
+    {
+        if (urls.size() > 1)
+            throw APIError(APIErrorType::BadParams, tr("Cannot specify filePaths when adding multiple torrents"));
+        if (!torrents.isEmpty())
+            throw APIError(APIErrorType::BadParams, tr("Cannot specify filePaths when uploading torrent files"));
+    }
+
     BitTorrent::AddTorrentParams addTorrentParams
     {
         .name = torrentName,
@@ -1289,6 +1299,14 @@ void TorrentsController::addAction()
                 addTorrentParams.filePriorities = filePriorities;
             }
 
+            addTorrentParams.filePaths.clear();
+            if (!filePathsParam.isEmpty())
+            {
+                addTorrentParams.filePaths = parseFilePaths(filePathsParam, torrentDescr.info()->filePaths());
+                if (const auto result = BitTorrent::FilePaths::check(addTorrentParams.filePaths); !result)
+                    throw APIError(APIErrorType::BadParams, result.error());
+            }
+
             if (BitTorrent::Session::instance()->addTorrent(torrentDescr, addTorrentParams))
             {
                 addedTorrentIDs.append(torrentID);
@@ -1302,6 +1320,8 @@ void TorrentsController::addAction()
         {
             if (!filePriorities.isEmpty())
                 throw APIError(APIErrorType::BadParams, tr("`filePriorities` may only be specified when metadata has already been fetched"));
+            if (!filePathsParam.isEmpty())
+                throw APIError(APIErrorType::BadParams, tr("`filePaths` may only be specified when metadata has already been fetched"));
 
             SearchDownloadHandler *downloadHandler = SearchPluginManager::instance()->downloadTorrent(downloaderParam, url);
             connect(downloadHandler, &SearchDownloadHandler::downloadFinished
@@ -1317,6 +1337,8 @@ void TorrentsController::addAction()
         {
             if (!filePriorities.isEmpty())
                 throw APIError(APIErrorType::BadParams, tr("`filePriorities` may only be specified when metadata has already been fetched"));
+            if (!filePathsParam.isEmpty())
+                throw APIError(APIErrorType::BadParams, tr("`filePaths` may only be specified when metadata has already been fetched"));
 
             if (app()->addTorrentManager()->addTorrent(url, addTorrentParams))
             {
