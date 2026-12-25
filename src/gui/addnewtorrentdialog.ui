@@ -503,6 +503,23 @@
          <widget class="QWidget" name="layoutWidget">
           <layout class="QVBoxLayout" name="verticalLayout_5">
            <item>
+            <layout class="QHBoxLayout" name="nameLayout">
+             <item>
+              <widget class="QLabel" name="nameLabel">
+               <property name="text">
+                <string>Name:</string>
+               </property>
+               <property name="buddy">
+                <cstring>nameEdit</cstring>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="TorrentNameEdit" name="nameEdit"/>
+             </item>
+            </layout>
+           </item>
+           <item>
             <layout class="QHBoxLayout" name="contentFilterLayout">
              <item>
               <widget class="QPushButton" name="buttonSelectAll">
@@ -639,6 +656,11 @@
    <class>TorrentContentWidget</class>
    <extends>QTreeView</extends>
    <header>gui/torrentcontentwidget.h</header>
+  </customwidget>
+  <customwidget>
+   <class>TorrentNameEdit</class>
+   <extends>QLineEdit</extends>
+   <header>gui/torrentnameedit.h</header>
   </customwidget>
   <customwidget>
    <class>FileSystemPathComboEdit</class>

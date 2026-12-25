@@ -30,6 +30,7 @@
 #include "addnewtorrentdialog.h"
 
 #include <algorithm>
+#include <optional>
 
 #include <QAction>
 #include <QByteArray>
@@ -205,6 +206,10 @@ AddNewTorrentDialog::AddNewTorrentDialog(const BitTorrent::TorrentDescriptor &to
         m_ui->stopConditionComboBox->setEnabled(checked);
     });
     connect(m_ui->contentLayoutComboBox, &QComboBox::currentIndexChanged, this, &AddNewTorrentDialog::contentLayoutChanged);
+    connect(m_ui->nameEdit, &TorrentNameEdit::stateChanged, this, [this]
+    {
+        m_ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!m_ui->nameEdit->hasError());
+    });
     connect(m_ui->categoryComboBox, &QComboBox::currentIndexChanged, this, &AddNewTorrentDialog::categoryChanged);
     connect(m_ui->tagsEditButton, &QAbstractButton::clicked, this, [this]
     {
@@ -381,6 +386,9 @@ void AddNewTorrentDialog::updateCurrentContext()
 
     BitTorrent::AddTorrentParams &addTorrentParams = m_currentContext->torrentParams;
 
+    if (const std::optional<QString> name = m_ui->nameEdit->changedName())
+        addTorrentParams.name = *name;
+
     addTorrentParams.seedMode = m_ui->seedModeCheckBox->isChecked();
 
     // Category
@@ -510,6 +518,7 @@ void AddNewTorrentDialog::contentLayoutChanged()
         return;
 
     const auto contentLayout = static_cast<BitTorrent::TorrentContentLayout>(m_ui->contentLayoutComboBox->currentIndex());
+    m_ui->contentTreeView->setHighlightedFiles({});
     m_contentAdaptor->applyContentLayout(contentLayout);
 }
 
@@ -809,6 +818,7 @@ void AddNewTorrentDialog::setupTreeview()
     }
 
     m_ui->contentTreeView->setContentHandler(m_contentAdaptor.get());
+    m_ui->nameEdit->setContentWidget(m_ui->contentTreeView);
 
     m_filterLine->blockSignals(false);
 

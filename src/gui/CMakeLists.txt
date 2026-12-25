@@ -115,6 +115,7 @@ add_library(qbt_gui STATIC
     torrentcontentmodelitem.h
     torrentcontentwidget.h
     torrentcreatordialog.h
+    torrentnameedit.h
     torrentoptionsdialog.h
     torrentsharelimitswidget.h
     torrenttagsdialog.h
@@ -223,6 +224,7 @@ add_library(qbt_gui STATIC
     torrentcontentmodelitem.cpp
     torrentcontentwidget.cpp
     torrentcreatordialog.cpp
+    torrentnameedit.cpp
     torrentoptionsdialog.cpp
     torrentsharelimitswidget.cpp
     torrenttagsdialog.cpp
