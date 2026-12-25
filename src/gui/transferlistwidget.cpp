@@ -64,6 +64,7 @@
 #include "optionsdialog.h"
 #include "previewselectdialog.h"
 #include "raisedmessagebox.h"
+#include "renametorrentdialog.h"
 #include "speedlimitdialog.h"
 #include "torrentcategorydialog.h"
 #include "torrentcontentlayoutdialog.h"
@@ -823,6 +824,19 @@ void TransferListWidget::editTorrentTrackers()
     trackerDialog->open();
 }
 
+void TransferListWidget::renameSelectedTorrentAndFiles()
+{
+    const QList<BitTorrent::Torrent *> torrents = getSelectedTorrents();
+    if ((torrents.size() != 1) || !torrents.first()->hasMetadata())
+        return;
+
+    BitTorrent::Torrent *const torrent = torrents.first();
+    auto *dialog = new RenameTorrentDialog(torrent, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(torrent, &QObject::destroyed, dialog, &QDialog::reject);
+    dialog->open();
+}
+
 void TransferListWidget::moveSelectedTorrentsTopLevelFolder(const BitTorrent::TopLevelFolderMove move)
 {
     QStringList errorMessages;
@@ -1066,6 +1080,8 @@ void TransferListWidget::displayListMenu()
     connect(actionSuperSeedingMode, &QAction::triggered, this, &TransferListWidget::setSelectedTorrentsSuperSeeding);
     auto *actionRename = new QAction(UIThemeManager::instance()->getIcon(u"edit-rename"_s), tr("Re&name..."), listMenu);
     connect(actionRename, &QAction::triggered, this, &TransferListWidget::renameSelectedTorrent);
+    auto *actionRenameTorrentAndFiles = new QAction(UIThemeManager::instance()->getIcon(u"edit-rename"_s), tr("Rename torrent and files..."), listMenu);
+    connect(actionRenameTorrentAndFiles, &QAction::triggered, this, &TransferListWidget::renameSelectedTorrentAndFiles);
     auto *actionManageContent = new QAction(UIThemeManager::instance()->getIcon(u"edit-rename"_s), tr("Manage content..."), listMenu);
     connect(actionManageContent, &QAction::triggered, this, &TransferListWidget::manageTorrentContent);
     auto *actionMoveTopLevelFolderIn = new QAction(tr("Move &into location"), listMenu);
@@ -1231,6 +1247,8 @@ void TransferListWidget::displayListMenu()
     if (selectedIndexes.size() == 1)
     {
         listMenu->addAction(actionRename);
+        listMenu->addAction(actionRenameTorrentAndFiles);
+        actionRenameTorrentAndFiles->setEnabled(oneHasMetadata);
         listMenu->addAction(actionManageContent);
     }
     listMenu->addAction(actionEditTracker);
