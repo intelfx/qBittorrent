@@ -214,6 +214,7 @@ private:
         {{u"torrents"_s, u"renameFolder"_s}, Http::HEADER_REQUEST_METHOD_POST},
         {{u"torrents"_s, u"setFilePaths"_s}, Http::HEADER_REQUEST_METHOD_POST},
         {{u"torrents"_s, u"moveTopLevelFolder"_s}, Http::HEADER_REQUEST_METHOD_POST},
+        {{u"torrents"_s, u"mergeStatistics"_s}, Http::HEADER_REQUEST_METHOD_POST},
         {{u"torrents"_s, u"setAutoManagement"_s}, Http::HEADER_REQUEST_METHOD_POST},
         {{u"torrents"_s, u"setCategory"_s}, Http::HEADER_REQUEST_METHOD_POST},
         {{u"torrents"_s, u"setComment"_s}, Http::HEADER_REQUEST_METHOD_POST},

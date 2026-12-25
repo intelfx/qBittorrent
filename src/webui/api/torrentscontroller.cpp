@@ -2310,6 +2310,24 @@ void TorrentsController::moveTopLevelFolderAction()
     setResult(QString());
 }
 
+void TorrentsController::mergeStatisticsAction()
+{
+    requireParams({u"source"_s, u"target"_s});
+
+    const auto sourceID = BitTorrent::TorrentID::fromString(params()[u"source"_s]);
+    const auto targetID = BitTorrent::TorrentID::fromString(params()[u"target"_s]);
+    const bool removeSource = parseBool(params()[u"removeSource"_s]).value_or(false);
+
+    auto *session = BitTorrent::Session::instance();
+    if (!session->getTorrent(sourceID) || !session->getTorrent(targetID))
+        throw APIError(APIErrorType::NotFound);
+
+    if (!session->mergeTorrentStatistics(sourceID, targetID, removeSource))
+        throw APIError(APIErrorType::Conflict, tr("Unable to merge statistics of these torrents"));
+
+    setResult(QString());
+}
+
 void TorrentsController::exportAction()
 {
     requireParams({u"hash"_s});
