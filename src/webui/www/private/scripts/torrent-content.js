@@ -456,6 +456,37 @@ window.qBittorrent.TorrentContent ??= (() => {
         });
     };
 
+    const flattenSelectedFolders = () => {
+        const folders = torrentFilesTable.selectedRowsIds().map(rowId => torrentFilesTable.getNode(rowId).path);
+        const newFilePaths = window.qBittorrent.FilePaths.flattenFolders(filePaths, folders);
+        const error = window.qBittorrent.FilePaths.check(newFilePaths);
+        if (error === "")
+            changeFilePaths(newFilePaths);
+        else
+            alert(error);
+    };
+
+    const extractSelectedEntries = () => {
+        const FilePaths = window.qBittorrent.FilePaths;
+        const entries = getSelectedEntries();
+        const parentPath = FilePaths.commonParent(entries);
+        if (parentPath === null)
+            return;
+
+        const isSingleFile = (entries.length === 1) && filePaths.includes(entries[0]);
+        const fileName = window.qBittorrent.Filesystem.fileName(entries[0]);
+        openMoveDialog({
+            title: "QBT_TR(Extract into subfolder)QBT_TR[CONTEXT=TorrentContentWidget]",
+            label: "QBT_TR(Subfolder name:)QBT_TR[CONTEXT=TorrentContentWidget]",
+            value: isSingleFile ? fileName.substring(0, fileName.length - FilePaths.extension(fileName).length) : ""
+        }, (text) => {
+            const folder = FilePaths.normalize(text);
+            if ((folder === "") || folder.startsWith(window.qBittorrent.Filesystem.PathSeparator))
+                return [];
+            return FilePaths.movesIntoFolder(entries, ((parentPath === "") ? folder : (folderKey(parentPath) + folder)));
+        });
+    };
+
     const filesPriorityMenuClicked = (priority) => {
         const selectedRows = torrentFilesTable.selectedRowsIds();
         if (selectedRows.length === 0)
@@ -564,6 +595,12 @@ window.qBittorrent.TorrentContent ??= (() => {
                 Move: (element, ref) => {
                     moveSelectedEntries();
                 },
+                Flatten: (element, ref) => {
+                    flattenSelectedFolders();
+                },
+                Extract: (element, ref) => {
+                    extractSelectedEntries();
+                },
                 Download: async (element, ref) => {
                     for (const url of getSelectedFilesURL()) {
                         await window.qBittorrent.Misc.downloadFileStream(url);
@@ -616,6 +653,7 @@ window.qBittorrent.TorrentContent ??= (() => {
             },
             onShow: function() {
                 let hasFolder = false;
+                let hasFile = false;
                 let isAllComplete = true;
                 for (const rowID of torrentFilesTable.selectedRowsIds()) {
                     const node = torrentFilesTable.getNode(rowID);
@@ -623,9 +661,14 @@ window.qBittorrent.TorrentContent ??= (() => {
 
                     if (node.isFolder)
                         hasFolder = true;
+                    else
+                        hasFile = true;
                     if (!isFullyDownloaded)
                         isAllComplete = false;
                 }
+
+                this.setEnabled("Flatten", (hasFolder && !hasFile));
+                this.setEnabled("Extract", (window.qBittorrent.FilePaths.commonParent(getSelectedEntries()) !== null));
 
                 // add torrent file list doesn't have "CopyDownloadURL", "Download" actions yet
                 if (torrentFilesTable.constructor.name === "AddTorrentFilesTable")
