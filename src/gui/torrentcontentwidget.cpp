@@ -29,6 +29,8 @@
 
 #include "torrentcontentwidget.h"
 
+#include <algorithm>
+#include <optional>
 #include <utility>
 
 #include <QApplication>
@@ -446,6 +448,39 @@ void TorrentContentWidget::moveSelectedEntries()
             , getMoves, setupLineEdit);
 }
 
+void TorrentContentWidget::flattenSelectedFolders()
+{
+    const QModelIndexList selectedRows = selectionModel()->selectedRows(Name);
+    PathList folders;
+    for (const QModelIndex &index : selectedRows)
+        folders.append(getItemPath(index));
+
+    changeFilePaths(BitTorrent::FilePaths::flattenFolders(contentHandler()->filePaths(), folders), {});
+}
+
+void TorrentContentWidget::extractSelectedEntries()
+{
+    const PathList entries = selectedEntries();
+    const std::optional<Path> parentPath = BitTorrent::FilePaths::commonParent(entries);
+    if (!parentPath)
+        return;
+
+    const auto getMoves = [entries, parentPath = *parentPath](const QString &text) -> QList<BitTorrent::FilePaths::EntryMove>
+    {
+        const Path folder {text};
+        if (folder.isEmpty() || folder.isAbsolute())
+            return {};
+
+        return BitTorrent::FilePaths::movesIntoFolder(entries, (parentPath / folder));
+    };
+
+    const bool isSingleFile = (entries.size() == 1)
+            && (m_model->itemType(m_model->index(entries.first())) == TorrentContentModelItem::FileType);
+    openMoveDialog(tr("Extract into subfolder"), tr("Subfolder name:")
+            , (isSingleFile ? Path(entries.first().filename()).removedExtension().data() : QString())
+            , getMoves, [](QLineEdit *) {});
+}
+
 void TorrentContentWidget::batchRenameFiles()
 {
     const QModelIndexList selectedRows = selectionModel()->selectedRows();
@@ -580,6 +615,7 @@ void TorrentContentWidget::displayContextMenu()
 
     QMenu *menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setToolTipsVisible(true);
 
     if (selectedRows.size() == 1)
     {
@@ -602,6 +638,20 @@ void TorrentContentWidget::displayContextMenu()
             , this, &TorrentContentWidget::batchRenameFiles);
     menu->addAction(UIThemeManager::instance()->getIcon(u"directory"_s), tr("Move...")
             , this, &TorrentContentWidget::moveSelectedEntries);
+
+    const bool areFoldersSelected = std::ranges::all_of(selectedRows, [this](const QModelIndex &index)
+    {
+        return m_filterModel->itemType(index) == TorrentContentModelItem::FolderType;
+    });
+    QAction *flattenAction = menu->addAction(UIThemeManager::instance()->getIcon(u"directory"_s), tr("Flatten")
+            , this, &TorrentContentWidget::flattenSelectedFolders);
+    flattenAction->setToolTip(tr("Move content of the folder into its parent folder"));
+    flattenAction->setEnabled(areFoldersSelected);
+
+    QAction *extractAction = menu->addAction(UIThemeManager::instance()->getIcon(u"folder-new"_s), tr("Extract into subfolder...")
+            , this, &TorrentContentWidget::extractSelectedEntries);
+    extractAction->setToolTip(tr("Move selected items into a new folder next to them"));
+    extractAction->setEnabled(BitTorrent::FilePaths::commonParent(selectedEntries()).has_value());
     menu->addSeparator();
 
     QMenu *subMenu = menu->addMenu(tr("Priority"));
