@@ -52,6 +52,7 @@ signals:
 
 public slots:
     void showRestartRequired();
+    void showMergeSource(const QString &name);
 
 private slots:
     void refresh();
@@ -68,6 +69,7 @@ private:
     void updateExternalAddressesVisibility();
     void updateSpeedLabels();
 
+    QLabel *m_mergeSourceLbl = nullptr;
     QPushButton *m_dlSpeedLbl = nullptr;
     QPushButton *m_upSpeedLbl = nullptr;
     QLabel *m_freeDiskSpaceLbl = nullptr;

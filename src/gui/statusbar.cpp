@@ -125,6 +125,11 @@ StatusBar::StatusBar(QWidget *parent)
     m_upSpeedLbl->setIconSize(smallIconSize);
     m_altSpeedsBtn->setIconSize({midIconSize.width(), smallIconSize.height()});
 
+    m_mergeSourceLbl = new QLabel(this);
+    m_mergeSourceLbl->setTextFormat(Qt::PlainText);
+    m_mergeSourceLbl->hide();
+    addWidget(m_mergeSourceLbl);
+
     addPermanentWidget(m_freeDiskSpaceLbl);
     addPermanentWidget(m_freeDiskSpaceSeparator);
     addPermanentWidget(m_lastExternalIPsLbl);
@@ -165,6 +170,13 @@ void StatusBar::showRestartRequired()
     auto *restartLbl = new QLabel(this);
     restartLbl->setText(restartText);
     insertWidget(1, restartLbl);
+}
+
+void StatusBar::showMergeSource(const QString &name)
+{
+    m_mergeSourceLbl->setText(tr("Merge source: %1").arg(m_mergeSourceLbl->fontMetrics().elidedText(name, Qt::ElideMiddle, 300)));
+    m_mergeSourceLbl->setToolTip(name.toHtmlEscaped());
+    m_mergeSourceLbl->setVisible(!name.isEmpty());
 }
 
 void StatusBar::updateConnectionStatus()

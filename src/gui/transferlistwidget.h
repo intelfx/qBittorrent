@@ -64,6 +64,9 @@ public:
     ~TransferListWidget() override;
     TransferListModel *getSourceModel() const;
 
+    // Name of the torrent that is marked as the source of merging, empty if there is no such torrent
+    QString mergeSourceName() const;
+
 public slots:
     void setSelectionCategory(const QString &category);
     void addSelectionTag(const Tag &tag);
@@ -109,6 +112,7 @@ public slots:
     void renameSelectedTorrent();
 
 signals:
+    void mergeSourceChanged(const QString &name);
     void currentTorrentChanged(BitTorrent::Torrent *torrent);
 
 private slots:
@@ -139,6 +143,7 @@ private:
     void renameSelectedTorrentAndFiles();
     void manageTorrentContent();
     void mergeSelectedTorrentsStatistics();
+    void setMergeSource(const BitTorrent::TorrentID &id);
     void openMergeStatisticsDialog(const BitTorrent::Torrent *source, const BitTorrent::Torrent *target);
     void moveSelectedTorrentsTopLevelFolder(BitTorrent::TopLevelFolderMove move);
     void exportTorrent();
@@ -148,6 +153,7 @@ private:
     QList<BitTorrent::Torrent *> getVisibleTorrents() const;
     int visibleColumnsCount() const;
 
+    BitTorrent::TorrentID m_mergeSourceID;
     TransferListModel *m_listModel = nullptr;
     TransferListSortModel *m_sortFilterModel = nullptr;
 };
