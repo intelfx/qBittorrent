@@ -398,18 +398,22 @@ window.qBittorrent.ContextMenu ??= (() => {
                 categoryCount.set(torrentCategory, ((count !== undefined) ? (count + 1) : 1));
             }
 
-            // hide renameFiles when more than 1 torrent is selected
+            // hide renaming when more than 1 torrent is selected
             if (selectedRows.length === 1) {
                 const data = torrentsTable.getRow(selectedRows[0]).full_data;
                 const metadata_downloaded = !((data["state"] === "metaDL") || (data["state"] === "forcedMetaDL") || (data["total_size"] === -1));
 
                 this.showItem("rename");
-                // hide renameFiles when metadata hasn't been downloaded yet
-                metadata_downloaded
-                    ? this.showItem("renameFiles")
-                    : this.hideItem("renameFiles");
+                // hide renaming of files when metadata hasn't been downloaded yet
+                for (const item of ["renameTorrentAndFiles", "renameFiles"]) {
+                    if (metadata_downloaded)
+                        this.showItem(item);
+                    else
+                        this.hideItem(item);
+                }
             }
             else {
+                this.hideItem("renameTorrentAndFiles");
                 this.hideItem("renameFiles");
                 this.hideItem("rename");
             }

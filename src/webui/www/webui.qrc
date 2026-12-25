@@ -388,6 +388,7 @@
         <file>private/rename_file.html</file>
         <file>private/rename_files.html</file>
         <file>private/rename_rule.html</file>
+        <file>private/rename_torrent.html</file>
         <file>private/scripts/addtorrent.js</file>
         <file>private/scripts/cache.js</file>
         <file>private/scripts/client.js</file>

@@ -36,6 +36,7 @@ window.qBittorrent.StagedContent ??= (() => {
     const exports = () => {
         return {
             getFilePaths: getFilePaths,
+            applyName: applyName,
             getChangedName: getChangedName,
             getFilePriorities: getFilePriorities,
             hasNameError: hasNameError,
@@ -115,7 +116,13 @@ window.qBittorrent.StagedContent ??= (() => {
         return nameInput.value;
     };
 
+    /**
+     * Renames the files according to the entered name
+     */
     const applyName = () => {
+        if (nameInput.disabled)
+            return;
+
         const { filePaths, error } = window.qBittorrent.FilePaths.changeTitle(base.files.map(file => file.name), nameInput.value);
         const filePriorities = getFilePriorities();
         updateFiles(base.files.map((file, index) => ({

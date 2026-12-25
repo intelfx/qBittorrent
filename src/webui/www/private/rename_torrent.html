@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="${LANG}" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <title>QBT_TR(Rename torrent and files)QBT_TR[CONTEXT=RenameTorrentDialog]</title>
+    <link rel="stylesheet" type="text/css" href="css/dynamicTable.css?v=${CACHEID}">
+    <link rel="stylesheet" href="css/style.css?v=${CACHEID}" type="text/css">
+    <script defer src="scripts/lib/MooTools-Core-1.6.0-compat-compressed.js"></script>
+    <script defer src="scripts/lib/MooTools-More-1.6.0-compat-compressed.js"></script>
+    <script defer src="scripts/localpreferences.js?v=${CACHEID}"></script>
+    <script defer src="scripts/color-scheme.js?v=${CACHEID}"></script>
+    <script defer src="scripts/misc.js?locale=${LANG}&v=${CACHEID}"></script>
+    <script defer src="scripts/file-paths.js?locale=${LANG}&v=${CACHEID}"></script>
+    <script defer src="scripts/file-tree.js?v=${CACHEID}"></script>
+    <script defer src="scripts/filesystem.js?v=${CACHEID}"></script>
+    <script defer src="scripts/input-dialog.js?locale=${LANG}&v=${CACHEID}"></script>
+    <script defer src="scripts/contextmenu.js?locale=${LANG}&v=${CACHEID}"></script>
+    <script defer src="scripts/dynamicTable.js?locale=${LANG}&v=${CACHEID}"></script>
+    <script defer src="scripts/torrent-content.js?v=${CACHEID}"></script>
+    <script defer src="scripts/staged-content.js?v=${CACHEID}"></script>
+    <script>
+        "use strict";
+
+        window.addEventListener("DOMContentLoaded", (event) => {
+            const searchParams = new URLSearchParams(window.location.search);
+            const hash = searchParams.get("hash");
+            const torrentName = searchParams.get("name");
+
+            const FilePaths = window.qBittorrent.FilePaths;
+            const StagedContent = window.qBittorrent.StagedContent;
+            const nameInput = document.getElementById("torrentName");
+            const layoutSelect = document.getElementById("contentLayout");
+            const okButton = document.getElementById("okButton");
+
+            let oldFilePaths = [];
+            let oldFilePriorities = [];
+            let originalFilePaths = null;
+
+            const closeWindow = () => {
+                window.parent.qBittorrent.Client.closeFrameWindow(window);
+            };
+
+            const updateButtons = () => {
+                okButton.disabled = (oldFilePaths.length === 0) || StagedContent.hasNameError();
+            };
+
+            const applyContentLayout = () => {
+                switch (layoutSelect.value) {
+                    case "Current":
+                        StagedContent.resetFilePaths(oldFilePaths);
+                        break;
+                    case "Original":
+                        StagedContent.resetFilePaths(originalFilePaths);
+                        break;
+                    default:
+                        StagedContent.resetFilePaths(FilePaths.applyContentLayout(oldFilePaths, layoutSelect.value, torrentName));
+                        break;
+                }
+            };
+
+            const loadFiles = async () => {
+                const url = new URL("api/v2/torrents/files", window.location);
+                url.search = new URLSearchParams({
+                    hash: hash
+                });
+                const response = await fetch(url, {
+                    method: "GET",
+                    cache: "no-store"
+                });
+                if (!response.ok)
+                    return;
+
+                const files = await response.json();
+                oldFilePaths = files.map(file => file.name);
+                oldFilePriorities = files.map(file => file.priority);
+                StagedContent.setFiles(files);
+                StagedContent.applyName();
+                nameInput.focus();
+                nameInput.select();
+            };
+
+            const loadOriginalFilePaths = async () => {
+                const response = await fetch("api/v2/torrents/fetchMetadata", {
+                    method: "POST",
+                    body: new URLSearchParams({
+                        source: searchParams.get("infohash")
+                    })
+                });
+                if (response.status !== 200)
+                    return;
+
+                const metadata = await response.json();
+                originalFilePaths = metadata.info.files.map(file => file.path);
+                layoutSelect.querySelector("option[value=Original]").disabled = false;
+            };
+
+            const save = async () => {
+                const filePaths = StagedContent.getFilePaths();
+                const name = StagedContent.getChangedName();
+                if ((name !== null) || filePaths.some((path, index) => path !== oldFilePaths[index])) {
+                    const response = await fetch("api/v2/torrents/setFilePaths", {
+                        method: "POST",
+                        body: new URLSearchParams({
+                            hash: hash,
+                            // `null` means that the path isn't changed
+                            filePaths: JSON.stringify(filePaths.map((path, index) => (path !== oldFilePaths[index]) ? path : null)),
+                            name: name ?? ""
+                        })
+                    });
+                    if (!response.ok) {
+                        alert(await response.text());
+                        return false;
+                    }
+                }
+
+                const changedPriorities = new Map();
+                for (const [index, priority] of StagedContent.getFilePriorities().entries()) {
+                    if (priority === oldFilePriorities[index])
+                        continue;
+                    if (!changedPriorities.has(priority))
+                        changedPriorities.set(priority, []);
+                    changedPriorities.get(priority).push(index);
+                }
+                for (const [priority, indexes] of changedPriorities) {
+                    await fetch("api/v2/torrents/filePrio", {
+                        method: "POST",
+                        body: new URLSearchParams({
+                            hash: hash,
+                            id: indexes.join("|"),
+                            priority: priority
+                        })
+                    });
+                }
+                return true;
+            };
+
+            window.addEventListener("keydown", (event) => {
+                if (event.key === "Escape") {
+                    event.preventDefault();
+                    closeWindow();
+                }
+            });
+            layoutSelect.addEventListener("change", (event) => { applyContentLayout(); });
+            document.getElementById("cancelButton").addEventListener("click", (event) => { closeWindow(); });
+            document.getElementById("renameForm").addEventListener("submit", async (event) => {
+                event.preventDefault();
+                if (okButton.disabled)
+                    return;
+
+                okButton.disabled = true;
+                if (await save()) {
+                    window.parent.updateMainData();
+                    closeWindow();
+                }
+                else {
+                    updateButtons();
+                }
+            });
+
+            document.getElementById("oldName").textContent = torrentName;
+            const table = window.qBittorrent.TorrentContent.init("renameTorrentFilesTableDiv", window.qBittorrent.DynamicTable.AddTorrentFilesTable
+                , undefined, undefined, StagedContent.setFilePaths);
+            StagedContent.init(table, {
+                nameInput: nameInput,
+                nameErrorElement: document.getElementById("torrentNameError"),
+                onNameChanged: updateButtons
+            });
+            loadFiles();
+            loadOriginalFilePaths();
+        });
+    </script>
+
+    <style>
+        #renameForm {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            height: 100vh;
+            padding: 10px 12px;
+        }
+
+        #renameFields {
+            align-items: center;
+            display: grid;
+            gap: 6px 8px;
+            grid-template-columns: max-content 1fr;
+        }
+
+        #oldName,
+        #torrentNameError {
+            overflow-wrap: anywhere;
+        }
+
+        #torrentNameError {
+            grid-column: 2;
+        }
+
+        #contentLayout {
+            width: fit-content;
+        }
+
+        #torrentFiles {
+            border: 1px solid var(--color-border-default);
+            flex-grow: 1;
+            min-height: 0;
+        }
+
+        #renameTorrentFilesTableDiv {
+            height: 100%;
+        }
+
+        #buttons {
+            text-align: center;
+        }
+
+        #buttons button {
+            margin: 0 4px;
+            min-width: 80px;
+        }
+
+    </style>
+</head>
+
+<body>
+    <ul id="torrentFilesMenu" class="contextMenu">
+        <li><a href="#Move"><img src="images/directory.svg" alt="QBT_TR(Move...)QBT_TR[CONTEXT=TorrentContentWidget]"> QBT_TR(Move...)QBT_TR[CONTEXT=TorrentContentWidget]</a></li>
+        <li title="QBT_TR(Move content of the folder into its parent folder)QBT_TR[CONTEXT=TorrentContentWidget]"><a href="#Flatten"><img src="images/directory.svg" alt="QBT_TR(Flatten)QBT_TR[CONTEXT=TorrentContentWidget]"> QBT_TR(Flatten)QBT_TR[CONTEXT=TorrentContentWidget]</a></li>
+        <li title="QBT_TR(Move selected items into a new folder next to them)QBT_TR[CONTEXT=TorrentContentWidget]"><a href="#Extract"><img src="images/folder-new.svg" alt="QBT_TR(Extract into subfolder...)QBT_TR[CONTEXT=TorrentContentWidget]"> QBT_TR(Extract into subfolder...)QBT_TR[CONTEXT=TorrentContentWidget]</a></li>
+        <li class="separator">
+            <a href="#FilePrio" class="arrow-right"><span style="display: inline-block; width: 16px;"></span> QBT_TR(Priority)QBT_TR[CONTEXT=AddNewTorrentDialog]</a>
+            <ul>
+                <li><a href="#FilePrioIgnore"><span style="display: inline-block; width: 16px;"></span> QBT_TR(Do not download)QBT_TR[CONTEXT=AddNewTorrentDialog]</a></li>
+                <li><a href="#FilePrioNormal"><span style="display: inline-block; width: 16px;"></span> QBT_TR(Normal)QBT_TR[CONTEXT=AddNewTorrentDialog]</a></li>
+                <li><a href="#FilePrioHigh"><span style="display: inline-block; width: 16px;"></span> QBT_TR(High)QBT_TR[CONTEXT=AddNewTorrentDialog]</a></li>
+                <li><a href="#FilePrioMaximum"><span style="display: inline-block; width: 16px;"></span> QBT_TR(Maximum)QBT_TR[CONTEXT=AddNewTorrentDialog]</a></li>
+            </ul>
+        </li>
+    </ul>
+
+    <form id="renameForm" autocorrect="off" autocapitalize="none">
+        <div id="renameFields">
+            <span>QBT_TR(Torrent:)QBT_TR[CONTEXT=RenameTorrentDialog]</span>
+            <span id="oldName"></span>
+            <label for="torrentName">QBT_TR(Name:)QBT_TR[CONTEXT=RenameTorrentDialog]</label>
+            <input type="text" id="torrentName" autocomplete="off" spellcheck="false" disabled>
+            <div id="torrentNameError" class="red" role="alert"></div>
+            <label for="contentLayout">QBT_TR(Content layout:)QBT_TR[CONTEXT=RenameTorrentDialog]</label>
+            <select id="contentLayout">
+                <option selected value="Current">QBT_TR(Current)QBT_TR[CONTEXT=RenameTorrentDialog]</option>
+                <option value="Original" disabled>QBT_TR(Original)QBT_TR[CONTEXT=RenameTorrentDialog]</option>
+                <option value="Subfolder">QBT_TR(Create subfolder)QBT_TR[CONTEXT=RenameTorrentDialog]</option>
+                <option value="NoSubfolder">QBT_TR(Don't create subfolder)QBT_TR[CONTEXT=RenameTorrentDialog]</option>
+            </select>
+        </div>
+        <div style="text-align: right;">
+            <input type="text" id="torrentFilesFilterInput" placeholder="QBT_TR(Filter files...)QBT_TR[CONTEXT=RenameTorrentDialog]" aria-label="QBT_TR(Filter files...)QBT_TR[CONTEXT=RenameTorrentDialog]">
+        </div>
+        <div id="torrentFiles">
+            <div id="renameTorrentFilesTableDiv" class="dynamicTableDiv">
+                <div id="torrentFilesTableFixedHeaderDiv" class="dynamicTableFixedHeaderDiv">
+                    <table class="dynamicTable" style="position:relative;">
+                        <thead>
+                            <tr class="dynamicTableHeader"></tr>
+                        </thead>
+                    </table>
+                </div>
+                <table class="dynamicTable">
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+        <div id="buttons">
+            <button type="submit" id="okButton" disabled>QBT_TR(OK)QBT_TR[CONTEXT=HttpServer]</button>
+            <button type="button" id="cancelButton">QBT_TR(Cancel)QBT_TR[CONTEXT=HttpServer]</button>
+        </div>
+    </form>
+</body>
+
+</html>

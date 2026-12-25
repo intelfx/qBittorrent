@@ -132,6 +132,7 @@ let reannounceFN = () => {};
 let setLocationFN = () => {};
 let moveTopLevelFolderFN = (direction) => {};
 let renameFN = () => {};
+let renameTorrentAndFilesFN = () => {};
 let renameFilesFN = () => {};
 let startVisibleTorrentsFN = () => {};
 let forceStartVisibleTorrentsFN = () => {};
@@ -775,6 +776,42 @@ const initializeWindows = () => {
             paddingHorizontal: 0,
             width: window.qBittorrent.Dialog.limitWidthToViewport(400),
             height: 100
+        });
+    };
+
+    renameTorrentAndFilesFN = () => {
+        const hashes = torrentsTable.selectedRowsIds();
+        if (hashes.length !== 1)
+            return;
+
+        const row = torrentsTable.getRow(hashes[0]);
+        if (!row)
+            return;
+
+        const id = "renameTorrentPage";
+        const contentURL = new URL("rename_torrent.html", window.location);
+        contentURL.search = new URLSearchParams({
+            v: "${CACHEID}",
+            hash: hashes[0],
+            infohash: row.full_data.infohash_v1 || row.full_data.infohash_v2,
+            name: row.full_data.name
+        });
+        new MochaUI.Window({
+            id: id,
+            icon: "images/qbittorrent-tray.svg",
+            title: "QBT_TR(Rename torrent and files)QBT_TR[CONTEXT=TransferListWidget]",
+            loadMethod: "iframe",
+            contentURL: contentURL.toString(),
+            scrollbars: false,
+            resizable: true,
+            maximizable: false,
+            paddingVertical: 0,
+            paddingHorizontal: 0,
+            width: loadWindowWidth(id, 700),
+            height: loadWindowHeight(id, 500),
+            onResize: window.qBittorrent.Misc.createDebounceHandler(500, (e) => {
+                saveWindowSize(id);
+            })
         });
     };
 
