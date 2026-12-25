@@ -699,20 +699,6 @@ void TorrentContentModel::removeEmptyBranch(const Path &folderPath)
     }
 }
 
-void TorrentContentModel::updateItemByPathMapping(const Path &oldFolderPath, const Path &newFolderPath)
-{
-    m_itemByPath.insert(newFolderPath, m_itemByPath.take(oldFolderPath));
-
-    for (const Path &oldPath : asConst(m_itemByPath.keys()))
-    {
-        if (oldPath.hasAncestor(oldFolderPath, Qt::CaseSensitive))
-        {
-            const Path relativePath = oldFolderPath.relativePathOf(oldPath);
-            m_itemByPath.insert((newFolderPath / relativePath), m_itemByPath.take(oldPath));
-        }
-    }
-}
-
 void TorrentContentModel::onMetadataReceived()
 {
     beginResetModel();
@@ -895,39 +881,14 @@ bool TorrentContentModel::renameItems(const PathList &oldFilePaths, const PathLi
     return true;
 }
 
-void TorrentContentModel::onFolderRenamed(const Path &newFolderPath, const Path &oldFolderPath)
+void TorrentContentModel::onFolderRenamed([[maybe_unused]] const Path &newFolderPath
+        , [[maybe_unused]] const Path &oldFolderPath, const QHash<int, Path> &renamedFiles)
 {
-    auto *folderItem = static_cast<TorrentContentModelFolder *>(m_itemByPath.value(oldFolderPath));
-    folderItem->setName(newFolderPath.filename());
-    updateItemByPathMapping(oldFolderPath, newFolderPath);
+    PathList oldFilePaths = m_contentHandler->filePaths();
+    for (const auto &[fileIndex, oldFilePath] : renamedFiles.asKeyValueRange())
+        oldFilePaths[fileIndex] = oldFilePath;
 
-    const Path oldParentPath = oldFolderPath.parentPath();
-    if (newFolderPath.parentPath() == oldParentPath)
-    {
-        const QModelIndex itemIndex = index(newFolderPath);
-        emit dataChanged(itemIndex, itemIndex);
-        return;
-    }
-
-    auto *parentFolderItem = static_cast<TorrentContentModelFolder *>(m_itemByPath.value(oldParentPath));
-    const int folderItemRow = folderItem->row();
-    beginRemoveRows(index(parentFolderItem), folderItemRow, folderItemRow);
-    parentFolderItem->removeChild(folderItem);
-    parentFolderItem->updatePriority();
-    endRemoveRows();
-
-    removeEmptyBranch(oldParentPath);
-
-    const Path newParentFolderPath = newFolderPath.parentPath();
-    auto *newParentFolderItem = static_cast<TorrentContentModelFolder *>(m_itemByPath.value(newParentFolderPath));
-    if (!newParentFolderItem)
-        newParentFolderItem = populateFolder(newParentFolderPath);
-
-    const int row = newParentFolderItem->childCount();
-    beginInsertRows(index(newParentFolderItem), row, row);
-    newParentFolderItem->appendChild(folderItem);
-    newParentFolderItem->updatePriority();
-    endInsertRows();
+    onFilePathsChanged(oldFilePaths);
 }
 
 void TorrentContentModel::onFolderRenamingFailed(const Path &newFolderPath, const Path &oldFolderPath

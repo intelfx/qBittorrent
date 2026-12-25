@@ -103,11 +103,10 @@ private:
     void populate();
     TorrentContentModelFolder *populateFolder(const Path &folderPath, PopulateFolderFlags flags = None);
     void removeEmptyBranch(const Path &folderPath);
-    void updateItemByPathMapping(const Path &oldFolderPath, const Path &newFolderPath);
 
     void onMetadataReceived();
     void onFileRenamed(int index, const Path &oldFilePath);
-    void onFolderRenamed(const Path &newFolderPath, const Path &oldFolderPath);
+    void onFolderRenamed(const Path &newFolderPath, const Path &oldFolderPath, const QHash<int, Path> &renamedFiles);
     void onFolderRenamingFailed(const Path &newFolderPath, const Path &oldFolderPath
             , const QHash<int, Path> &renamedFiles, const QList<int> &failedFileIndexes);
     void onFilePathsChanged(const PathList &oldFilePaths);
