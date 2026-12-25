@@ -921,6 +921,14 @@ td.statusBarSeparator {
     background-image: url("../images/help-about.svg");
 }
 
+#mergeMarkedTorrentLabel {
+    display: inline-block;
+    max-width: 400px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+}
+
 /* Input dialog */
 .inputDialog {
     background-color: var(--color-background-popup);

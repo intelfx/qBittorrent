@@ -420,6 +420,19 @@ window.qBittorrent.ContextMenu ??= (() => {
 
             this.setEnabled("mergeStatistics", (selectedRows.length === 2));
 
+            const mergeSource = window.qBittorrent.MergeSource.getHash();
+            const canBeMerged = (selectedRows.length === 1) && (selectedRows[0] !== mergeSource);
+            this.setEnabled("markMergeSource", canBeMerged);
+            this.setEnabled("mergeMarkedTorrent", canBeMerged);
+            document.getElementById("mergeMarkedTorrentLabel").textContent = "QBT_TR(Merge '%1' into this...)QBT_TR[CONTEXT=TransferListWidget]"
+                .replace("%1", () => window.qBittorrent.MergeSource.getName());
+            for (const item of ["mergeMarkedTorrent", "clearMergeSource"]) {
+                if (mergeSource !== "")
+                    this.showItem(item);
+                else
+                    this.hideItem(item);
+            }
+
             if (all_are_downloaded) {
                 this.hideItem("downloadLimit");
                 this.menu.querySelector("a[href$=uploadLimit]").parentNode.classList.add("separator");

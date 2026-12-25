@@ -1167,8 +1167,10 @@ window.addEventListener("DOMContentLoaded", async (event) => {
                         }
 
                         // don't update the table unnecessarily
-                        if (updateTorrents)
+                        if (updateTorrents) {
                             torrentsTable.updateTable(fullUpdate);
+                            window.qBittorrent.MergeSource.update();
+                        }
 
                         if (responseJSON["server_state"]) {
                             const tmp = responseJSON["server_state"];
