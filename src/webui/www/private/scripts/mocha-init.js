@@ -134,6 +134,8 @@ let moveTopLevelFolderFN = (direction) => {};
 let renameFN = () => {};
 let renameTorrentAndFilesFN = () => {};
 let renameFilesFN = () => {};
+let mergeStatisticsFN = (source, target) => {};
+let mergeSelectedTorrentsStatisticsFN = () => {};
 let startVisibleTorrentsFN = () => {};
 let forceStartVisibleTorrentsFN = () => {};
 let stopVisibleTorrentsFN = () => {};
@@ -839,6 +841,40 @@ const initializeWindows = () => {
                 });
             }
         }
+    };
+
+    mergeStatisticsFN = (source, target) => {
+        const contentURL = new URL("merge_statistics.html", window.location);
+        contentURL.search = new URLSearchParams({
+            v: "${CACHEID}",
+            source: source,
+            target: target
+        });
+        new MochaUI.Window({
+            id: "mergeStatisticsPage",
+            icon: "images/qbittorrent-tray.svg",
+            title: "QBT_TR(Merge Statistics)QBT_TR[CONTEXT=MergeStatisticsDialog]",
+            loadMethod: "iframe",
+            contentURL: contentURL.toString(),
+            scrollbars: true,
+            resizable: true,
+            maximizable: false,
+            paddingVertical: 0,
+            paddingHorizontal: 0,
+            width: window.qBittorrent.Dialog.limitWidthToViewport(560),
+            height: 270
+        });
+    };
+
+    mergeSelectedTorrentsStatisticsFN = () => {
+        const hashes = torrentsTable.selectedRowsIds();
+        if (hashes.length !== 2)
+            return;
+
+        // the older torrent is supposed to be replaced with the newer one
+        const addedTime = (hash) => torrentsTable.getRow(hash).full_data.added_on;
+        hashes.sort((hash1, hash2) => addedTime(hash1) - addedTime(hash2));
+        mergeStatisticsFN(hashes[0], hashes[1]);
     };
 
     startVisibleTorrentsFN = () => {

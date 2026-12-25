@@ -418,6 +418,8 @@ window.qBittorrent.ContextMenu ??= (() => {
                 this.hideItem("rename");
             }
 
+            this.setEnabled("mergeStatistics", (selectedRows.length === 2));
+
             if (all_are_downloaded) {
                 this.hideItem("downloadLimit");
                 this.menu.querySelector("a[href$=uploadLimit]").parentNode.classList.add("separator");
