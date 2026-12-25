@@ -112,6 +112,7 @@ private slots:
     void toggleFirstLastPiecePrioAction();
     void renameFileAction();
     void renameFolderAction();
+    void setFilePathsAction();
     void exportAction();
     void SSLParametersAction();
     void setSSLParametersAction();
