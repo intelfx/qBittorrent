@@ -61,6 +61,7 @@
 #include "deletionconfirmationdialog.h"
 #include "interfaces/iguiapplication.h"
 #include "mainwindow.h"
+#include "mergestatisticsdialog.h"
 #include "optionsdialog.h"
 #include "previewselectdialog.h"
 #include "raisedmessagebox.h"
@@ -837,6 +838,24 @@ void TransferListWidget::renameSelectedTorrentAndFiles()
     dialog->open();
 }
 
+void TransferListWidget::mergeSelectedTorrentsStatistics()
+{
+    QList<BitTorrent::Torrent *> torrents = getSelectedTorrents();
+    if (torrents.size() != 2)
+        return;
+
+    // The older torrent is supposed to be replaced with the newer one
+    std::ranges::sort(torrents, {}, &BitTorrent::Torrent::addedTime);
+    openMergeStatisticsDialog(torrents.first(), torrents.last());
+}
+
+void TransferListWidget::openMergeStatisticsDialog(const BitTorrent::Torrent *source, const BitTorrent::Torrent *target)
+{
+    auto *dialog = new MergeStatisticsDialog(source, target, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+
 void TransferListWidget::moveSelectedTorrentsTopLevelFolder(const BitTorrent::TopLevelFolderMove move)
 {
     QStringList errorMessages;
@@ -1252,6 +1271,11 @@ void TransferListWidget::displayListMenu()
         listMenu->addAction(actionManageContent);
     }
     listMenu->addAction(actionEditTracker);
+
+    // Merge Menu
+    QMenu *mergeMenu = listMenu->addMenu(tr("Mer&ge"));
+    QAction *actionMergeStatistics = mergeMenu->addAction(tr("Merge &statistics..."), this, &TransferListWidget::mergeSelectedTorrentsStatistics);
+    actionMergeStatistics->setEnabled(selectedIndexes.size() == 2);
 
     // Category Menu
     QStringList categories = BitTorrent::Session::instance()->categories();
