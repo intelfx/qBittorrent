@@ -332,6 +332,7 @@ namespace BitTorrent
         void handleFilePathsJobFileRenamed(int index, bool isRenamed);
         void finishFilePathsJob();
         void throwIfContentIsBusy() const;
+        void updateAutomaticName();
         void removeEmptyParentFolders(const Path &actualFilePath) const;
         void removeCreatedFolders(const Path &actualFilePath) const;
 
@@ -357,6 +358,7 @@ namespace BitTorrent
         TorrentState m_state = TorrentState::Unknown;
         TorrentInfo m_torrentInfo;
         PathList m_filePaths;
+        QString m_automaticName;
         QHash<lt::file_index_t, int> m_indexMap;
         QList<DownloadPriority> m_filePriorities;
         QBitArray m_completedFiles;

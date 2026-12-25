@@ -11,6 +11,7 @@ set(testFiles
     testbittorrentpeeraddress.cpp
     testbittorrenttorrentdescriptor.cpp
     testbittorrenttorrentfilepaths.cpp
+    testbittorrenttorrentnaming.cpp
     testbittorrenttrackerentry.cpp
     testconceptsexplicitlyconvertibleto.cpp
     testconceptsstringable.cpp

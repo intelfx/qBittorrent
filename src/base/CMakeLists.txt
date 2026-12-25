@@ -49,6 +49,7 @@ add_library(qbt_base STATIC
     bittorrent/torrentfilepaths.h
     bittorrent/torrentimpl.h
     bittorrent/torrentinfo.h
+    bittorrent/torrentnaming.h
     bittorrent/torrentoperatingmode.h
     bittorrent/tracker.h
     bittorrent/trackerentry.h
@@ -174,6 +175,7 @@ add_library(qbt_base STATIC
     bittorrent/torrentfilepaths.cpp
     bittorrent/torrentimpl.cpp
     bittorrent/torrentinfo.cpp
+    bittorrent/torrentnaming.cpp
     bittorrent/tracker.cpp
     bittorrent/trackerentry.cpp
     bittorrent/trackerentrystatus.cpp
