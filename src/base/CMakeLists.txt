@@ -45,6 +45,7 @@ add_library(qbt_base STATIC
     bittorrent/torrentcreationtask.h
     bittorrent/torrentcreator.h
     bittorrent/torrentdescriptor.h
+    bittorrent/torrentfilepaths.h
     bittorrent/torrentimpl.h
     bittorrent/torrentinfo.h
     bittorrent/tracker.h
@@ -167,6 +168,7 @@ add_library(qbt_base STATIC
     bittorrent/torrentcreationtask.cpp
     bittorrent/torrentcreator.cpp
     bittorrent/torrentdescriptor.cpp
+    bittorrent/torrentfilepaths.cpp
     bittorrent/torrentimpl.cpp
     bittorrent/torrentinfo.cpp
     bittorrent/tracker.cpp

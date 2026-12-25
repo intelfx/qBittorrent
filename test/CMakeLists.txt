@@ -9,6 +9,7 @@ set(testFiles
     testalgorithm.cpp
     testbittorrentpeeraddress.cpp
     testbittorrenttorrentdescriptor.cpp
+    testbittorrenttorrentfilepaths.cpp
     testbittorrenttrackerentry.cpp
     testconceptsexplicitlyconvertibleto.cpp
     testconceptsstringable.cpp
