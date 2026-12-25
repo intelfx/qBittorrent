@@ -30,16 +30,13 @@
 #include "addnewtorrentdialog.h"
 
 #include <algorithm>
-#include <functional>
 
-#include <QtVersionChecks>
 #include <QAction>
 #include <QByteArray>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFileDialog>
-#include <QFuture>
 #include <QList>
 #include <QMenu>
 #include <QMessageBox>
@@ -56,10 +53,8 @@
 #include "base/bittorrent/lttypecast.h"
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/torrent.h"
-#include "base/bittorrent/torrentcontenthandler.h"
 #include "base/bittorrent/torrentcontentlayout.h"
 #include "base/bittorrent/torrentdescriptor.h"
-#include "base/bittorrent/torrentfilepaths.h"
 #include "base/global.h"
 #include "base/preferences.h"
 #include "base/settingsstorage.h"
@@ -70,6 +65,7 @@
 #include "base/utils/string.h"
 #include "filterpatternformatmenu.h"
 #include "lineedit.h"
+#include "stagedtorrentcontent.h"
 #include "torrenttagsdialog.h"
 
 #include "ui_addnewtorrentdialog.h"
@@ -128,39 +124,6 @@ namespace
         settings()->storeValue(settingsKey, pathList);
     }
 }
-
-class AddNewTorrentDialog::TorrentContentAdaptor final : public BitTorrent::TorrentContentHandler
-{
-public:
-    TorrentContentAdaptor(const BitTorrent::TorrentInfo &torrentInfo, PathList &filePaths
-            , QList<BitTorrent::DownloadPriority> &filePriorities, std::function<void ()> onFilePrioritiesChanged);
-
-    bool hasMetadata() const override;
-    int filesCount() const override;
-    qlonglong fileSize(int index) const override;
-    Path filePath(int index) const override;
-    PathList filePaths() const override;
-    QList<BitTorrent::DownloadPriority> filePriorities() const override;
-    QList<qreal> filesProgress() const override;
-    QFuture<QList<qreal>> fetchAvailableFileFractions() const override;
-    Path actualStorageLocation() const override;
-    Path actualFilePath(int fileIndex) const override;
-    void flushCache() const override;
-
-    void renameFile(int index, const Path &newFilePath) override;
-    void applyContentLayout(const BitTorrent::TorrentContentLayout contentLayout);
-    void prioritizeFiles(const QList<BitTorrent::DownloadPriority> &priorities) override;
-
-private:
-    void doRenameFolder(const Path &oldFolderPath, const Path &newFolderPath) override;
-    void doSetFilePaths(const PathList &newFilePaths) override;
-    void doRenameFile(int index, const Path &newFilePath);
-
-    const BitTorrent::TorrentInfo &m_torrentInfo;
-    PathList &m_filePaths;
-    QList<BitTorrent::DownloadPriority> &m_filePriorities;
-    std::function<void ()> m_onFilePrioritiesChanged;
-};
 
 struct AddNewTorrentDialog::Context
 {
@@ -831,7 +794,7 @@ void AddNewTorrentDialog::setupTreeview()
         }
     }
 
-    m_contentAdaptor = std::make_unique<TorrentContentAdaptor>(torrentInfo, addTorrentParams.filePaths
+    m_contentAdaptor = std::make_unique<StagedTorrentContent>(torrentInfo, addTorrentParams.filePaths
             , addTorrentParams.filePriorities, [this] { updateDiskSpaceLabel(); });
 
     if (needApplyContentLayout)
@@ -880,145 +843,4 @@ void AddNewTorrentDialog::TMMChanged(int index)
     }
 
     updateDiskSpaceLabel();
-}
-
-AddNewTorrentDialog::TorrentContentAdaptor::TorrentContentAdaptor(const BitTorrent::TorrentInfo &torrentInfo
-        , PathList &filePaths, QList<BitTorrent::DownloadPriority> &filePriorities, std::function<void ()> onFilePrioritiesChanged)
-    : m_torrentInfo {torrentInfo}
-    , m_filePaths {filePaths}
-    , m_filePriorities {filePriorities}
-    , m_onFilePrioritiesChanged {std::move(onFilePrioritiesChanged)}
-{
-    Q_ASSERT(filePaths.isEmpty() || (filePaths.size() == m_torrentInfo.filesCount()));
-
-    if (const int fileCount = filesCount(); !m_filePriorities.isEmpty() && (fileCount >= 0))
-        m_filePriorities.resize(fileCount, BitTorrent::DownloadPriority::Normal);
-}
-
-bool AddNewTorrentDialog::TorrentContentAdaptor::hasMetadata() const
-{
-    return m_torrentInfo.isValid();
-}
-
-int AddNewTorrentDialog::TorrentContentAdaptor::filesCount() const
-{
-    return m_torrentInfo.filesCount();
-}
-
-qlonglong AddNewTorrentDialog::TorrentContentAdaptor::fileSize(const int index) const
-{
-    Q_ASSERT((index >= 0) && (index < filesCount()));
-    return m_torrentInfo.fileSize(index);
-}
-
-Path AddNewTorrentDialog::TorrentContentAdaptor::filePath(const int index) const
-{
-    Q_ASSERT((index >= 0) && (index < filesCount()));
-    return (m_filePaths.isEmpty() ? m_torrentInfo.filePath(index) : m_filePaths.at(index));
-}
-
-PathList AddNewTorrentDialog::TorrentContentAdaptor::filePaths() const
-{
-    return (m_filePaths.isEmpty() ? m_torrentInfo.filePaths() : m_filePaths);
-}
-
-QList<BitTorrent::DownloadPriority> AddNewTorrentDialog::TorrentContentAdaptor::filePriorities() const
-{
-    return m_filePriorities.isEmpty()
-            ? QList<BitTorrent::DownloadPriority>(filesCount(), BitTorrent::DownloadPriority::Normal)
-            : m_filePriorities;
-}
-
-QList<qreal> AddNewTorrentDialog::TorrentContentAdaptor::filesProgress() const
-{
-    return QList<qreal>(filesCount(), 0);
-}
-
-QFuture<QList<qreal> > AddNewTorrentDialog::TorrentContentAdaptor::fetchAvailableFileFractions() const
-{
-#if (QT_VERSION >= QT_VERSION_CHECK(6, 6, 0))
-    return QtFuture::makeReadyValueFuture(QList<qreal>(filesCount(), 0));
-#else
-    return QtFuture::makeReadyFuture(QList<qreal>(filesCount(), 0));
-#endif
-}
-
-Path AddNewTorrentDialog::TorrentContentAdaptor::actualStorageLocation() const
-{
-    return {};
-}
-
-Path AddNewTorrentDialog::TorrentContentAdaptor::actualFilePath([[maybe_unused]] const int fileIndex) const
-{
-    return {};
-}
-
-void AddNewTorrentDialog::TorrentContentAdaptor::flushCache() const
-{
-}
-
-void AddNewTorrentDialog::TorrentContentAdaptor::renameFile(const int index, const Path &newFilePath)
-{
-    Q_ASSERT((index >= 0) && (index < filesCount()));
-    if (!((index >= 0) && (index < filesCount()))) [[unlikely]]
-        return;
-
-    const Path oldFilePath = filePath(index);
-    // We should compare path in a case sensitive manner even on case insensitive
-    // platforms since it can be renamed by only changing case of some character(s)
-    if (oldFilePath.data() == newFilePath.data())
-        return;
-
-    doRenameFile(index, newFilePath);
-
-    emit fileRenamed(index, oldFilePath);
-}
-
-void AddNewTorrentDialog::TorrentContentAdaptor::applyContentLayout(const BitTorrent::TorrentContentLayout contentLayout)
-{
-    Q_ASSERT(hasMetadata());
-    Q_ASSERT(!m_filePaths.isEmpty());
-
-    doSetFilePaths(BitTorrent::FilePaths::applyContentLayout(m_torrentInfo.filePaths(), contentLayout, m_torrentInfo.name()));
-}
-
-void AddNewTorrentDialog::TorrentContentAdaptor::prioritizeFiles(const QList<BitTorrent::DownloadPriority> &priorities)
-{
-    Q_ASSERT(priorities.size() == filesCount());
-    m_filePriorities = priorities;
-    if (m_onFilePrioritiesChanged)
-        m_onFilePrioritiesChanged();
-}
-
-void AddNewTorrentDialog::TorrentContentAdaptor::doRenameFile(const int index, const Path &newFilePath)
-{
-    if (m_filePaths.isEmpty())
-        m_filePaths = m_torrentInfo.filePaths();
-
-    m_filePaths[index] = newFilePath;
-}
-
-void AddNewTorrentDialog::TorrentContentAdaptor::doRenameFolder(const Path &oldFolderPath, const Path &newFolderPath)
-{
-    QHash<int, Path> renamedFiles;
-    renamedFiles.reserve(filesCount());
-    for (int i = 0; i < filesCount(); ++i)
-    {
-        const Path path = filePath(i);
-        if (path.hasAncestor(oldFolderPath))
-        {
-            const Path newFilePath = newFolderPath / oldFolderPath.relativePathOf(path);
-            doRenameFile(i, newFilePath);
-            renamedFiles.insert(i, path);
-        }
-    }
-
-    emit folderRenamed(newFolderPath, oldFolderPath, renamedFiles);
-}
-
-void AddNewTorrentDialog::TorrentContentAdaptor::doSetFilePaths(const PathList &newFilePaths)
-{
-    const PathList oldFilePaths = filePaths();
-    m_filePaths = newFilePaths;
-    emit filePathsChanged(oldFilePaths);
 }

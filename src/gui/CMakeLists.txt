@@ -101,6 +101,7 @@ add_library(qbt_gui STATIC
     search/searchwidget.h
     shutdownconfirmdialog.h
     speedlimitdialog.h
+    stagedtorrentcontent.h
     statsdialog.h
     statusbar.h
     torrentcategorydialog.h
@@ -208,6 +209,7 @@ add_library(qbt_gui STATIC
     search/searchwidget.cpp
     shutdownconfirmdialog.cpp
     speedlimitdialog.cpp
+    stagedtorrentcontent.cpp
     statsdialog.cpp
     statusbar.cpp
     torrentcategorydialog.cpp
