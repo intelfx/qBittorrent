@@ -36,8 +36,11 @@ window.qBittorrent.StagedContent ??= (() => {
     const exports = () => {
         return {
             getFilePaths: getFilePaths,
+            getChangedName: getChangedName,
             getFilePriorities: getFilePriorities,
+            hasNameError: hasNameError,
             init: init,
+            resetFilePaths: resetFilePaths,
             setFilePaths: setFilePaths,
             setFiles: setFiles
         };
@@ -45,14 +48,84 @@ window.qBittorrent.StagedContent ??= (() => {
 
     let table = null;
     let files = [];
+    let nameInput = null;
+    let nameErrorElement = null;
+    let onNameChanged = () => {};
+    // the state that is changed by editing the name
+    let base = {
+        files: [],
+        isNameChanged: false,
+        name: null
+    };
 
-    const init = (torrentFilesTable) => {
+    /**
+     * @param {Object} options
+     * @param {HTMLInputElement} options.nameInput - edits name of the single top-level entry
+     * @param {HTMLElement} options.nameErrorElement
+     * @param {() => void} options.onNameChanged - is called when the name or its validity is changed
+     */
+    const init = (torrentFilesTable, options) => {
         table = torrentFilesTable;
+        ({ nameInput, nameErrorElement, onNameChanged } = options);
+        nameInput.addEventListener("input", (event) => { applyName(); });
+    };
+
+    const updateFiles = (newFiles) => {
+        files = newFiles;
+        window.qBittorrent.TorrentContent.updateData(files);
     };
 
     const setFiles = (newFiles) => {
-        files = newFiles;
-        window.qBittorrent.TorrentContent.updateData(files);
+        updateFiles(newFiles);
+        resetName();
+    };
+
+    /**
+     * Makes the current file paths a starting point for the following changes of the name
+     */
+    const resetName = () => {
+        const name = window.qBittorrent.FilePaths.title(getFilePaths());
+        base = {
+            files: files,
+            // the name that is changed by the user is still in effect if other changes don't affect it
+            isNameChanged: (name !== null) && (getChangedName() === name),
+            name: name
+        };
+
+        nameInput.disabled = (name === null);
+        nameInput.title = (name === null) ? "QBT_TR(The torrent has no single top-level file or folder)QBT_TR[CONTEXT=TorrentNameEdit]" : "";
+        if (nameInput.value !== (name ?? ""))
+            nameInput.value = name ?? "";
+        setNameError("");
+    };
+
+    const setNameError = (error) => {
+        nameErrorElement.textContent = error;
+        onNameChanged();
+    };
+
+    const hasNameError = () => nameErrorElement.textContent !== "";
+
+    /**
+     * Returns `null` if the name isn't changed by the user
+     */
+    const getChangedName = () => {
+        if ((base.name === null) || hasNameError() || (!base.isNameChanged && (nameInput.value === base.name)))
+            return null;
+        return nameInput.value;
+    };
+
+    const applyName = () => {
+        const { filePaths, error } = window.qBittorrent.FilePaths.changeTitle(base.files.map(file => file.name), nameInput.value);
+        const filePriorities = getFilePriorities();
+        updateFiles(base.files.map((file, index) => ({
+            ...file,
+            name: filePaths[index],
+            priority: filePriorities[index],
+            highlighted: file.highlighted
+                || (window.qBittorrent.Filesystem.fileName(filePaths[index]) !== window.qBittorrent.Filesystem.fileName(file.name))
+        })));
+        setNameError(error);
     };
 
     const getFilePaths = () => files.map(file => file.name);
@@ -68,6 +141,15 @@ window.qBittorrent.StagedContent ??= (() => {
         // the table contains the priorities that are changed by the user
         const filePriorities = getFilePriorities();
         setFiles(files.map((file, index) => ({ ...file, name: filePaths[index], priority: filePriorities[index] })));
+    };
+
+    /**
+     * Sets file paths and forgets about previous changes
+     */
+    const resetFilePaths = (filePaths) => {
+        base.name = null;
+        files = files.map(file => ({ ...file, highlighted: false }));
+        setFilePaths(filePaths);
     };
 
     return exports();

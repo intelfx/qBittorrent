@@ -350,7 +350,31 @@ window.qBittorrent.AddTorrent ??= (() => {
             originalFilePaths = files.map(file => file.name);
             window.qBittorrent.StagedContent.setFiles(files);
             applyContentLayout();
+            document.getElementById("nameRow").classList.remove("invisible");
+            useEnteredTorrentName();
         }
+    };
+
+    /**
+     * Name that was entered before loading the metadata is applied to the files too
+     */
+    const useEnteredTorrentName = () => {
+        const renameInput = document.getElementById("rename");
+        const nameInput = document.getElementById("torrentName");
+        if ((renameInput.value === "") || nameInput.disabled)
+            return;
+
+        nameInput.value = renameInput.value;
+        renameInput.value = "";
+        nameInput.dispatchEvent(new CustomEvent("input"));
+    };
+
+    const updateNameControls = () => {
+        // the torrent is named after its top-level file or folder if there is a single one
+        const isNameEditable = !document.getElementById("torrentName").disabled;
+        document.getElementById("renameRow").classList.toggle("invisible", isNameEditable);
+        document.getElementById("rename").disabled = isNameEditable;
+        document.querySelector("#uploadForm button[type=submit]").disabled = window.qBittorrent.StagedContent.hasNameError();
     };
 
     const applyContentLayout = () => {
@@ -358,7 +382,7 @@ window.qBittorrent.AddTorrent ??= (() => {
             return;
 
         const contentLayout = document.getElementById("contentLayout").value;
-        window.qBittorrent.StagedContent.setFilePaths(window.qBittorrent.FilePaths.applyContentLayout(originalFilePaths, contentLayout, torrentName));
+        window.qBittorrent.StagedContent.resetFilePaths(window.qBittorrent.FilePaths.applyContentLayout(originalFilePaths, contentLayout, torrentName));
     };
 
     const setWindowId = (id) => {
@@ -428,7 +452,11 @@ window.qBittorrent.AddTorrent ??= (() => {
 
         if (!sharedMode) {
             table = window.qBittorrent.TorrentContent.init("addTorrentFilesTableDiv", window.qBittorrent.DynamicTable.AddTorrentFilesTable, undefined, undefined, window.qBittorrent.StagedContent.setFilePaths);
-            window.qBittorrent.StagedContent.init(table);
+            window.qBittorrent.StagedContent.init(table, {
+                nameInput: document.getElementById("torrentName"),
+                nameErrorElement: document.getElementById("torrentNameError"),
+                onNameChanged: updateNameControls
+            });
             if (fetchMetadata)
                 loadMetadata(source, enginesParam[0]);
         }
