@@ -38,6 +38,8 @@ window.qBittorrent.AddTorrent ??= (() => {
     };
 
     let table = null;
+    let torrentName = "";
+    let originalFilePaths = [];
     let torrentSizeBytes = null;
     let freeSpaceBytes = null;
     let defaultSavePath = "";
@@ -344,8 +346,19 @@ window.qBittorrent.AddTorrent ??= (() => {
                 size: file.length,
                 priority: file.priority ?? window.qBittorrent.FileTree.FilePriority.Normal,
             }));
-            window.qBittorrent.TorrentContent.updateData(files);
+            torrentName = metadata.info.name;
+            originalFilePaths = files.map(file => file.name);
+            window.qBittorrent.StagedContent.setFiles(files);
+            applyContentLayout();
         }
+    };
+
+    const applyContentLayout = () => {
+        if (originalFilePaths.length === 0)
+            return;
+
+        const contentLayout = document.getElementById("contentLayout").value;
+        window.qBittorrent.StagedContent.setFilePaths(window.qBittorrent.FilePaths.applyContentLayout(originalFilePaths, contentLayout, torrentName));
     };
 
     const setWindowId = (id) => {
@@ -358,11 +371,9 @@ window.qBittorrent.AddTorrent ??= (() => {
         document.getElementById("dlLimitHidden").value = Number(document.getElementById("dlLimitText").value) * 1024;
         document.getElementById("upLimitHidden").value = Number(document.getElementById("upLimitText").value) * 1024;
 
-        if (table !== null) {
-            document.getElementById("filePriorities").value = table.getFileTreeArray()
-                .filter((node) => !node.isFolder)
-                .sort((node1, node2) => (node1.fileId - node2.fileId))
-                .map((node) => node.priority);
+        if (originalFilePaths.length > 0) {
+            document.getElementById("filePriorities").value = window.qBittorrent.StagedContent.getFilePriorities();
+            document.getElementById("filePaths").value = JSON.stringify(window.qBittorrent.StagedContent.getFilePaths());
         }
 
         if (!isAutoTMMEnabled())
@@ -417,6 +428,7 @@ window.qBittorrent.AddTorrent ??= (() => {
 
         if (!sharedMode) {
             table = window.qBittorrent.TorrentContent.init("addTorrentFilesTableDiv", window.qBittorrent.DynamicTable.AddTorrentFilesTable);
+            window.qBittorrent.StagedContent.init(table);
             if (fetchMetadata)
                 loadMetadata(source, enginesParam[0]);
         }
@@ -430,10 +442,12 @@ window.qBittorrent.AddTorrent ??= (() => {
         getPreferences();
         getCategories();
         getTags();
+        applyContentLayout();
     });
 
     window.addEventListener("DOMContentLoaded", (event) => {
         document.getElementById("useDownloadPath").addEventListener("change", (e) => changeUseDownloadPath(e.target.checked));
+        document.getElementById("contentLayout").addEventListener("change", (event) => applyContentLayout());
         document.getElementById("tagsSelect").addEventListener("change", (e) => changeTagsSelect(e.target));
         document.getElementById("savepath").addEventListener("input", (event) => { showFreeSpace(event.target.value); });
     });
