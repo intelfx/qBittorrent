@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="${LANG}" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <title>QBT_TR(Merge Statistics)QBT_TR[CONTEXT=MergeStatisticsDialog]</title>
+    <link rel="stylesheet" href="css/style.css?v=${CACHEID}" type="text/css">
+    <script defer src="scripts/localpreferences.js?v=${CACHEID}"></script>
+    <script defer src="scripts/color-scheme.js?v=${CACHEID}"></script>
+    <script defer src="scripts/misc.js?locale=${LANG}&v=${CACHEID}"></script>
+    <script>
+        "use strict";
+
+        window.addEventListener("DOMContentLoaded", (event) => {
+            const searchParams = new URLSearchParams(window.location.search);
+            let source = searchParams.get("source");
+            let target = searchParams.get("target");
+
+            const mergeButton = document.getElementById("mergeButton");
+
+            const closeWindow = () => {
+                window.parent.qBittorrent.Client.closeFrameWindow(window);
+            };
+
+            const updateTorrent = (elementId, hash) => {
+                const torrent = window.parent.torrentsTable.getRow(hash)?.full_data;
+                if (torrent === undefined)
+                    return;
+
+                // names of the torrents are often the same
+                const Misc = window.qBittorrent.Misc;
+                const element = document.getElementById(elementId);
+                element.querySelector(".torrentName").textContent = torrent.name;
+                element.querySelector(".torrentDetails").textContent = "QBT_TR(Added on %1, downloaded %2, uploaded %3)QBT_TR[CONTEXT=MergeStatisticsDialog]"
+                    .replace("%1", Misc.formatDate(new Date(torrent.added_on * 1000)))
+                    .replace("%2", Misc.friendlyUnit(torrent.downloaded))
+                    .replace("%3", Misc.friendlyUnit(torrent.uploaded));
+            };
+
+            const updateTorrents = () => {
+                updateTorrent("sourceTorrent", source);
+                updateTorrent("targetTorrent", target);
+            };
+
+            window.addEventListener("keydown", (event) => {
+                if (event.key === "Escape") {
+                    event.preventDefault();
+                    closeWindow();
+                }
+            });
+            document.getElementById("cancelButton").addEventListener("click", (event) => { closeWindow(); });
+            document.getElementById("swapButton").addEventListener("click", (event) => {
+                [source, target] = [target, source];
+                updateTorrents();
+            });
+            document.getElementById("mergeForm").addEventListener("submit", async (event) => {
+                event.preventDefault();
+                mergeButton.disabled = true;
+
+                const response = await fetch("api/v2/torrents/mergeStatistics", {
+                    method: "POST",
+                    body: new URLSearchParams({
+                        source: source,
+                        target: target,
+                        removeSource: document.getElementById("removeSource").checked
+                    })
+                });
+                if (!response.ok) {
+                    alert("QBT_TR(Unable to merge statistics of these torrents.)QBT_TR[CONTEXT=MergeStatisticsDialog]");
+                    mergeButton.disabled = false;
+                    return;
+                }
+
+                window.parent.updateMainData();
+                closeWindow();
+            });
+
+            updateTorrents();
+            mergeButton.focus();
+        });
+    </script>
+
+    <style>
+        #mergeForm {
+            padding: 10px 12px;
+        }
+
+        #torrents {
+            display: grid;
+            gap: 8px;
+            grid-template-columns: max-content 1fr;
+            margin: 10px 0;
+        }
+
+        #torrents .torrentName {
+            font-weight: bold;
+            overflow-wrap: anywhere;
+        }
+
+        #swapButton {
+            grid-column: 2;
+            width: fit-content;
+        }
+
+        #buttons {
+            padding-top: 12px;
+            text-align: center;
+        }
+
+        #buttons button {
+            margin: 0 4px;
+            min-width: 80px;
+        }
+
+    </style>
+</head>
+
+<body>
+    <form id="mergeForm">
+        <p>QBT_TR(Downloaded and uploaded amounts, active time and seeding time of the old torrent will be added to the new torrent.)QBT_TR[CONTEXT=MergeStatisticsDialog]</p>
+        <div id="torrents">
+            <span>QBT_TR(Old torrent:)QBT_TR[CONTEXT=MergeStatisticsDialog]</span>
+            <div id="sourceTorrent">
+                <div class="torrentName"></div>
+                <div class="torrentDetails"></div>
+            </div>
+            <span>QBT_TR(New torrent:)QBT_TR[CONTEXT=MergeStatisticsDialog]</span>
+            <div id="targetTorrent">
+                <div class="torrentName"></div>
+                <div class="torrentDetails"></div>
+            </div>
+            <button type="button" id="swapButton">QBT_TR(Swap)QBT_TR[CONTEXT=MergeStatisticsDialog]</button>
+        </div>
+        <input type="checkbox" id="removeSource" checked>
+        <label for="removeSource">QBT_TR(Remove the old torrent (its files are kept))QBT_TR[CONTEXT=MergeStatisticsDialog]</label>
+        <div id="buttons">
+            <button type="submit" id="mergeButton">QBT_TR(Merge)QBT_TR[CONTEXT=MergeStatisticsDialog]</button>
+            <button type="button" id="cancelButton">QBT_TR(Cancel)QBT_TR[CONTEXT=HttpServer]</button>
+        </div>
+    </form>
+</body>
+
+</html>

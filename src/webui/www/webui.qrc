@@ -378,6 +378,7 @@
         <file>private/images/view-statistics.svg</file>
         <file>private/images/wallet-open.svg</file>
         <file>private/index.html</file>
+        <file>private/merge_statistics.html</file>
         <file>private/newcategory.html</file>
         <file>private/newfeed.html</file>
         <file>private/newfolder.html</file>
