@@ -427,7 +427,7 @@ window.qBittorrent.AddTorrent ??= (() => {
         }
 
         if (!sharedMode) {
-            table = window.qBittorrent.TorrentContent.init("addTorrentFilesTableDiv", window.qBittorrent.DynamicTable.AddTorrentFilesTable);
+            table = window.qBittorrent.TorrentContent.init("addTorrentFilesTableDiv", window.qBittorrent.DynamicTable.AddTorrentFilesTable, undefined, undefined, window.qBittorrent.StagedContent.setFilePaths);
             window.qBittorrent.StagedContent.init(table);
             if (fetchMetadata)
                 loadMetadata(source, enginesParam[0]);

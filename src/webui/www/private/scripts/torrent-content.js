@@ -39,6 +39,7 @@ window.qBittorrent.TorrentContent ??= (() => {
             updateDownloadCheckbox: updateDownloadCheckbox,
             createPriorityCombo: createPriorityCombo,
             updatePriorityCombo: updatePriorityCombo,
+            getFilePaths: getFilePaths,
             updateData: updateData,
             clearFilterInputTimer: clearFilterInputTimer
         };
@@ -49,6 +50,8 @@ window.qBittorrent.TorrentContent ??= (() => {
     const TriState = window.qBittorrent.FileTree.TriState;
     let torrentFilesFilterInputTimer = -1;
     let onFilePriorityChanged = null;
+    let changeFilePaths = null;
+    let filePaths = [];
 
     const normalizePriority = (priority) => {
         priority = Number(priority);
@@ -276,6 +279,8 @@ window.qBittorrent.TorrentContent ??= (() => {
     };
 
     const updateData = (files) => {
+        filePaths = files.map(file => file.name);
+
         const rows = files.map((file, index) => {
             const ignore = (file.priority === FilePriority.Ignored);
             const row = {
@@ -392,6 +397,65 @@ window.qBittorrent.TorrentContent ??= (() => {
             torrentFilesTable.reselectRows(remainingSelectedFiles);
     };
 
+    const getFilePaths = () => [...filePaths];
+
+    const getSelectedEntries = () => {
+        const nodes = torrentFilesTable.selectedRowsIds().map(rowId => torrentFilesTable.getNode(rowId));
+        return window.qBittorrent.FilePaths.topmostEntries(nodes.map(node => node.path));
+    };
+
+    /**
+     * @param {(text: string) => {from: string, to: string}[]} getMoves - returns changes that correspond to the entered text
+     */
+    const openMoveDialog = (options, getMoves) => {
+        window.qBittorrent.InputDialog.open({
+            ...options,
+            check: (text) => {
+                const newFilePaths = window.qBittorrent.FilePaths.moveEntries(filePaths, getMoves(text));
+                const changedFilesCount = newFilePaths.filter((path, index) => path !== filePaths[index]).length;
+                if (changedFilesCount === 0)
+                    return { isAcceptable: false, message: "" };
+
+                const error = window.qBittorrent.FilePaths.check(newFilePaths);
+                if (error !== "")
+                    return { isAcceptable: false, message: error };
+
+                return {
+                    isAcceptable: true,
+                    message: "QBT_TR(%1 file(s) will be moved.)QBT_TR[CONTEXT=TorrentContentWidget]".replace("%1", changedFilesCount)
+                };
+            },
+            onAccepted: (text) => {
+                changeFilePaths(window.qBittorrent.FilePaths.moveEntries(filePaths, getMoves(text)));
+            }
+        });
+    };
+
+    const moveSelectedEntries = () => {
+        const FilePaths = window.qBittorrent.FilePaths;
+        const entries = getSelectedEntries();
+        if (entries.length === 0)
+            return;
+
+        // single entry gets the path that is entered by the user, several ones are moved into the entered folder
+        const isSingleEntry = (entries.length === 1);
+        const value = isSingleEntry ? entries[0] : (FilePaths.commonParent(entries) ?? "");
+        openMoveDialog({
+            title: "QBT_TR(Move)QBT_TR[CONTEXT=TorrentContentWidget]",
+            label: isSingleEntry
+                ? "QBT_TR(New path:)QBT_TR[CONTEXT=TorrentContentWidget]"
+                : "QBT_TR(Move into folder (empty for the top level):)QBT_TR[CONTEXT=TorrentContentWidget]",
+            value: value,
+            selectionStart: isSingleEntry ? (value.length - window.qBittorrent.Filesystem.fileName(value).length) : 0,
+            completions: [...new Set(filePaths.flatMap(path => getParentFolders(path)))].map(folderKey).sort()
+        }, (text) => {
+            const path = FilePaths.normalize(text);
+            if (!isSingleEntry || text.endsWith(window.qBittorrent.Filesystem.PathSeparator))
+                return FilePaths.movesIntoFolder(entries, path);
+            return [{ from: entries[0], to: path }];
+        });
+    };
+
     const filesPriorityMenuClicked = (priority) => {
         const selectedRows = torrentFilesTable.selectedRowsIds();
         if (selectedRows.length === 0)
@@ -479,9 +543,11 @@ window.qBittorrent.TorrentContent ??= (() => {
         }
     };
 
-    const init = (tableId, tableClass, onFilePriorityChangedHandler = undefined, onFileRenameHandler = undefined) => {
+    const init = (tableId, tableClass, onFilePriorityChangedHandler = undefined, onFileRenameHandler = undefined, changeFilePathsHandler = undefined) => {
         if (onFilePriorityChangedHandler !== undefined)
             onFilePriorityChanged = onFilePriorityChangedHandler;
+        if (changeFilePathsHandler !== undefined)
+            changeFilePaths = changeFilePathsHandler;
 
         torrentFilesTable = new tableClass();
 
@@ -494,6 +560,9 @@ window.qBittorrent.TorrentContent ??= (() => {
                         const nodes = torrentFilesTable.selectedRowsIds().map(row => torrentFilesTable.getNode(row));
                         onFileRenameHandler(torrentFilesTable.selectedRows, nodes);
                     }
+                },
+                Move: (element, ref) => {
+                    moveSelectedEntries();
                 },
                 Download: async (element, ref) => {
                     for (const url of getSelectedFilesURL()) {

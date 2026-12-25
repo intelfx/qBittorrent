@@ -920,3 +920,44 @@ td.statusBarSeparator {
 .confirmWarning {
     background-image: url("../images/help-about.svg");
 }
+
+/* Input dialog */
+.inputDialog {
+    background-color: var(--color-background-popup);
+    border: 1px solid var(--color-border-default);
+    border-radius: 5px;
+    color: var(--color-text-default);
+    margin: auto;
+    max-width: calc(100% - 20px);
+    padding: 12px;
+    width: 480px;
+}
+
+.inputDialog::backdrop {
+    background-color: hsl(0deg 0% 0% / 40%);
+}
+
+.inputDialog h4 {
+    margin-bottom: 10px;
+}
+
+.inputDialog input {
+    display: block;
+    margin-top: 4px;
+    width: 100%;
+}
+
+.inputDialog .inputDialogMessage {
+    margin: 6px 0;
+    min-height: 2.6em;
+    overflow-wrap: anywhere;
+}
+
+.inputDialog .inputDialogButtons {
+    text-align: center;
+}
+
+.inputDialog .inputDialogButtons button {
+    margin: 0 4px;
+    min-width: 80px;
+}

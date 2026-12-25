@@ -62,6 +62,27 @@ window.qBittorrent.PropFiles ??= (() => {
             });
     };
 
+    const changeFilePaths = (filePaths) => {
+        const currentFilePaths = window.qBittorrent.TorrentContent.getFilePaths();
+        clearTimeout(loadTorrentFilesDataTimer);
+        loadTorrentFilesDataTimer = -1;
+
+        fetch("api/v2/torrents/setFilePaths", {
+                method: "POST",
+                body: new URLSearchParams({
+                    hash: current_hash,
+                    // `null` means that the path isn't changed
+                    filePaths: JSON.stringify(filePaths.map((path, index) => (path !== currentFilePaths[index]) ? path : null))
+                })
+            })
+            .then(async (response) => {
+                if (!response.ok)
+                    alert(await response.text());
+                // files are renamed asynchronously
+                loadTorrentFilesDataTimer = loadTorrentFilesData.delay(300);
+            });
+    };
+
     let loadTorrentFilesDataTimer = -1;
     const loadTorrentFilesData = () => {
         if (document.hidden)
@@ -173,7 +194,7 @@ window.qBittorrent.PropFiles ??= (() => {
             multiFileRename(current_hash, selectedNodes);
     };
 
-    const torrentFilesTable = window.qBittorrent.TorrentContent.init("torrentFilesTableDiv", window.qBittorrent.DynamicTable.TorrentFilesTable, onFilePriorityChanged, onFileRenameHandler);
+    const torrentFilesTable = window.qBittorrent.TorrentContent.init("torrentFilesTableDiv", window.qBittorrent.DynamicTable.TorrentFilesTable, onFilePriorityChanged, onFileRenameHandler, changeFilePaths);
 
     const clear = () => {
         torrentFilesTable.clear();
