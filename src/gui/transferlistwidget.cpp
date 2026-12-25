@@ -210,6 +210,12 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
 
     setContextMenuPolicy(Qt::CustomContextMenu);
 
+    connect(BitTorrent::Session::instance(), &BitTorrent::Session::torrentAboutToBeRemoved, this, [this](const BitTorrent::Torrent *torrent)
+    {
+        if (torrent->id() == m_mergeSourceID)
+            setMergeSource({});
+    });
+
     // Listen for list events
     connect(this, &QAbstractItemView::doubleClicked, this, &TransferListWidget::torrentDoubleClicked);
     connect(this, &QWidget::customContextMenuRequested, this, &TransferListWidget::displayListMenu);
@@ -853,7 +859,23 @@ void TransferListWidget::openMergeStatisticsDialog(const BitTorrent::Torrent *so
 {
     auto *dialog = new MergeStatisticsDialog(source, target, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &MergeStatisticsDialog::merged, this, [this] { setMergeSource({}); });
     dialog->open();
+}
+
+void TransferListWidget::setMergeSource(const BitTorrent::TorrentID &id)
+{
+    if (id == m_mergeSourceID)
+        return;
+
+    m_mergeSourceID = id;
+    emit mergeSourceChanged(mergeSourceName());
+}
+
+QString TransferListWidget::mergeSourceName() const
+{
+    const BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(m_mergeSourceID);
+    return torrent ? torrent->name() : QString();
 }
 
 void TransferListWidget::moveSelectedTorrentsTopLevelFolder(const BitTorrent::TopLevelFolderMove move)
@@ -1276,6 +1298,32 @@ void TransferListWidget::displayListMenu()
     QMenu *mergeMenu = listMenu->addMenu(tr("Mer&ge"));
     QAction *actionMergeStatistics = mergeMenu->addAction(tr("Merge &statistics..."), this, &TransferListWidget::mergeSelectedTorrentsStatistics);
     actionMergeStatistics->setEnabled(selectedIndexes.size() == 2);
+    mergeMenu->addSeparator();
+
+    // Torrents that aren't shown at the same time can be merged by marking one of them first
+    const BitTorrent::Torrent *selectedTorrent = (selectedIndexes.size() == 1)
+            ? m_listModel->torrentHandle(mapToSource(selectedIndexes.first())) : nullptr;
+    const BitTorrent::Torrent *mergeSource = BitTorrent::Session::instance()->getTorrent(m_mergeSourceID);
+    const bool isMergeSourceSelected = mergeSource && (mergeSource == selectedTorrent);
+    QAction *actionMarkMergeSource = mergeMenu->addAction(tr("&Mark as merge source"), this, [this]
+    {
+        if (const QList<BitTorrent::Torrent *> torrents = getSelectedTorrents(); torrents.size() == 1)
+            setMergeSource(torrents.first()->id());
+    });
+    actionMarkMergeSource->setEnabled(selectedTorrent && !isMergeSourceSelected);
+    if (mergeSource)
+    {
+        const QString sourceName = fontMetrics().elidedText(mergeSource->name(), Qt::ElideMiddle, 300);
+        QAction *actionMergeIntoSelected = mergeMenu->addAction(tr("Merge \"%1\" &into this...").arg(QString(sourceName).replace(u'&', u"&&"_s)), this, [this]
+        {
+            const BitTorrent::Torrent *source = BitTorrent::Session::instance()->getTorrent(m_mergeSourceID);
+            const QList<BitTorrent::Torrent *> torrents = getSelectedTorrents();
+            if (source && (torrents.size() == 1) && (torrents.first() != source))
+                openMergeStatisticsDialog(source, torrents.first());
+        });
+        actionMergeIntoSelected->setEnabled(selectedTorrent && !isMergeSourceSelected);
+        mergeMenu->addAction(tr("&Clear merge source"), this, [this] { setMergeSource({}); });
+    }
 
     // Category Menu
     QStringList categories = BitTorrent::Session::instance()->categories();
