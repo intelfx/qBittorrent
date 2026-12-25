@@ -43,7 +43,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QModelIndexList>
-#include <QSet>
+#include <QPainter>
 #include <QShortcut>
 #include <QWheelEvent>
 
@@ -241,6 +241,16 @@ void TorrentContentWidget::checkNone()
 {
     for (int i = 0; i < model()->rowCount(); ++i)
         model()->setData(model()->index(i, TorrentContentModelItem::COL_NAME), Qt::Unchecked, Qt::CheckStateRole);
+}
+
+QSet<int> TorrentContentWidget::highlightedFiles() const
+{
+    return m_model->highlightedFiles();
+}
+
+void TorrentContentWidget::setHighlightedFiles(const QSet<int> &fileIndexes)
+{
+    m_model->setHighlightedFiles(fileIndexes);
 }
 
 void TorrentContentWidget::setContentDragAllowed(const bool allowed)
@@ -777,4 +787,22 @@ void TorrentContentWidget::rowsInserted(const QModelIndex &parent, int start, in
             expand(p);
         p = model()->parent(p);
     }
+}
+
+void TorrentContentWidget::drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const
+{
+    // Background of the item doesn't cover the area of branches
+    if (const QVariant background = index.data(Qt::BackgroundRole); background.isValid())
+        painter->fillRect(rect, background.value<QBrush>());
+
+    QTreeView::drawBranches(painter, rect, index);
+}
+
+void TorrentContentWidget::dataChanged(const QModelIndex &topLeft, const QModelIndex &bottomRight, const QList<int> &roles)
+{
+    QTreeView::dataChanged(topLeft, bottomRight, roles);
+
+    // The area of branches doesn't belong to the changed items
+    if (roles.contains(Qt::BackgroundRole))
+        viewport()->update();
 }

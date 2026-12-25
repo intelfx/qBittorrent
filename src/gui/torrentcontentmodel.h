@@ -74,6 +74,10 @@ public:
     QSet<int> getFileIndexes(const QModelIndex &itemIndex) const;
     Path getItemPath(const QModelIndex &index) const;
 
+    // Highlighting is bound to the files so it is kept when they are moved
+    QSet<int> highlightedFiles() const;
+    void setHighlightedFiles(const QSet<int> &fileIndexes);
+
     int columnCount(const QModelIndex &parent = {}) const override;
     bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole) override;
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
@@ -121,6 +125,7 @@ private:
     BitTorrent::TorrentContentHandler *m_contentHandler = nullptr;
     TorrentContentModelFolder *m_rootItem = nullptr;
     QList<TorrentContentModelFile *> m_filesIndex;
+    QSet<int> m_highlightedFiles;
     QHash<Path, TorrentContentModelItem *> m_itemByPath;
     QFileIconProvider *m_fileIconProvider = nullptr;
 };
