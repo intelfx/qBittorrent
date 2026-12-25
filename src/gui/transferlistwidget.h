@@ -138,6 +138,8 @@ private:
     void editTorrentTrackers();
     void renameSelectedTorrentAndFiles();
     void manageTorrentContent();
+    void mergeSelectedTorrentsStatistics();
+    void openMergeStatisticsDialog(const BitTorrent::Torrent *source, const BitTorrent::Torrent *target);
     void moveSelectedTorrentsTopLevelFolder(BitTorrent::TopLevelFolderMove move);
     void exportTorrent();
     void confirmRemoveAllTagsForSelection();
