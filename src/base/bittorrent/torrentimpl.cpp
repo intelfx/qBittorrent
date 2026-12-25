@@ -92,6 +92,24 @@ using namespace BitTorrent;
 
 namespace
 {
+    // Finds existing file that prevents `filePaths` from being used in the given location
+    Path findObstacle(const Path &location, const PathList &filePaths)
+    {
+        for (const Path &filePath : filePaths)
+        {
+            if (const Path path = location / filePath; path.exists())
+                return path;
+
+            for (Path folder = filePath.parentPath(); !folder.isEmpty(); folder = folder.parentPath())
+            {
+                if (const Path path = location / folder; Utils::Fs::isRegularFile(path))
+                    return path;
+            }
+        }
+
+        return {};
+    }
+
     lt::announce_entry makeNativeAnnounceEntry(const QString &url, const int tier)
     {
         lt::announce_entry entry {url.toStdString()};
@@ -1931,7 +1949,7 @@ void TorrentImpl::throwIfContentIsBusy() const
     if (!hasMetadata() || (m_maintenanceJob != MaintenanceJob::None))
         throw RuntimeError(tr("Metadata of the torrent isn't available yet."));
 
-    if (m_filePathsJob || !m_renamingFiles.isEmpty() || isMoveInProgress())
+    if (m_filePathsJob || m_topLevelFolderMoveJob || !m_renamingFiles.isEmpty() || isMoveInProgress())
         throw RuntimeError(tr("Files of the torrent are being moved or renamed."));
 }
 
@@ -1960,6 +1978,170 @@ void TorrentImpl::startFilePathsJob(const PathList &newFilePaths, std::function<
         .onFinished = std::move(onFinished)
     });
     processFilePathsJob();
+}
+
+void TorrentImpl::moveTopLevelFolder(const TopLevelFolderMove move)
+{
+    throwIfContentIsBusy();
+    if (m_hasMissingFiles)
+        throw RuntimeError(tr("Files of the torrent are missing."));
+
+    const Path oldSavePath = savePath();
+    const Path oldDownloadPath = downloadPath();
+    const Path oldStorageLocation = actualStorageLocation();
+    const bool isStoredInDownloadPath = (oldStorageLocation != oldSavePath);
+
+    auto job = std::make_unique<TopLevelFolderMoveJob>();
+    job->filePaths = filePaths();
+    job->oldSavePath = oldSavePath;
+    job->oldDownloadPath = oldDownloadPath;
+    job->oldStorageLocation = oldStorageLocation;
+
+    switch (move)
+    {
+    case TopLevelFolderMove::IntoLocation:
+        {
+            const Path folder = Path::findRootFolder(m_filePaths);
+            if (folder.isEmpty())
+                throw RuntimeError(tr("The torrent has no top-level folder."));
+
+            job->savePath = oldSavePath / folder;
+            job->downloadPath = oldDownloadPath.isEmpty() ? Path() : (oldDownloadPath / folder);
+            Path::stripRootFolder(job->filePaths);
+        }
+        break;
+
+    case TopLevelFolderMove::OutOfLocation:
+        {
+            const Path folder {oldSavePath.filename()};
+            job->savePath = oldSavePath.parentPath();
+            if (folder.isEmpty() || job->savePath.isEmpty())
+                throw RuntimeError(tr("The save path has no parent folder."));
+
+            if (oldDownloadPath.filename() == folder.data())
+                job->downloadPath = oldDownloadPath.parentPath();
+            else if (!isStoredInDownloadPath)
+                job->downloadPath = oldDownloadPath;
+            else
+                throw RuntimeError(tr("The save path and the incomplete save path end with different folders."));
+
+            Path::addRootFolder(job->filePaths, folder);
+        }
+        break;
+    }
+
+    job->storageLocation = isStoredInDownloadPath ? job->downloadPath : job->savePath;
+
+    // Files keep their old relative paths until they are renamed,
+    // so other files shouldn't be found by these paths in the new location
+    const PathList oldActualFilePaths = actualFilePaths();
+    const Path obstacle = findObstacle(job->storageLocation, oldActualFilePaths);
+    const bool hasObstacles = !obstacle.isEmpty();
+
+    // libtorrent can store parts of unwanted files separately. This data has to be really moved.
+    const auto hasPartFile = [&oldStorageLocation](const QString &hash)
+    {
+        return (oldStorageLocation / Path(u'.' + hash + u".parts")).exists();
+    };
+    const bool needMoveFiles = m_filePriorities.contains(DownloadPriority::Ignored)
+            || hasPartFile(infoHash().v1().toString()) || hasPartFile(infoHash().toTorrentID().toString());
+
+    if (move == TopLevelFolderMove::IntoLocation)
+    {
+        if (hasObstacles)
+            throw RuntimeError(tr("The file already exists: '%1'.").arg(obstacle.toString()));
+
+        setAutoTMMEnabled(false);
+        m_topLevelFolderMoveJob = std::move(job);
+        startTopLevelFolderMoveJob(needMoveFiles ? MoveStorageMode::KeepExistingFiles : MoveStorageMode::KeepFilesInPlace);
+    }
+    else if (!hasObstacles && !needMoveFiles)
+    {
+        setAutoTMMEnabled(false);
+        m_topLevelFolderMoveJob = std::move(job);
+        startTopLevelFolderMoveJob(MoveStorageMode::KeepFilesInPlace);
+    }
+    else
+    {
+        const PathList newFilePaths = std::exchange(job->filePaths, {});
+        m_topLevelFolderMoveJob = std::move(job);
+        try
+        {
+            startFilePathsJob(newFilePaths, [this](const bool isSuccessful)
+            {
+                if (isSuccessful)
+                {
+                    setAutoTMMEnabled(false);
+                    startTopLevelFolderMoveJob(MoveStorageMode::KeepExistingFiles);
+                }
+                else
+                {
+                    m_topLevelFolderMoveJob.reset();
+                }
+            });
+        }
+        catch (const RuntimeError &)
+        {
+            m_topLevelFolderMoveJob.reset();
+            throw;
+        }
+    }
+}
+
+void TorrentImpl::startTopLevelFolderMoveJob(const MoveStorageMode mode)
+{
+    m_topLevelFolderMoveJob->mode = mode;
+    if (!m_session->addMoveTorrentStorageJob(this, m_topLevelFolderMoveJob->storageLocation, mode, MoveStorageContext::MoveTopLevelFolder))
+    {
+        m_topLevelFolderMoveJob.reset();
+        return;
+    }
+
+    m_storageIsMoving = true;
+    updateState();
+    m_session->handleTorrentStorageMovingStateChanged(this);
+}
+
+void TorrentImpl::finishTopLevelFolderMoveJob()
+{
+    if (actualStorageLocation() != m_topLevelFolderMoveJob->storageLocation)
+    {
+        // storage hasn't been moved
+        m_topLevelFolderMoveJob.reset();
+        return;
+    }
+
+    if (m_topLevelFolderMoveJob->filePaths.isEmpty())
+    {
+        m_topLevelFolderMoveJob.reset();
+        return;
+    }
+
+    try
+    {
+        startFilePathsJob(m_topLevelFolderMoveJob->filePaths, [this](const bool isSuccessful)
+        {
+            if (isSuccessful)
+                m_topLevelFolderMoveJob.reset();
+            else
+                rollBackTopLevelFolderMoveJob();
+        });
+    }
+    catch (const RuntimeError &error)
+    {
+        rollBackTopLevelFolderMoveJob();
+        LogMsg(tr("Failed to rename files of the torrent. Torrent: \"%1\". Reason: \"%2\"").arg(name(), error.message()), Log::WARNING);
+    }
+}
+
+void TorrentImpl::rollBackTopLevelFolderMoveJob()
+{
+    TopLevelFolderMoveJob &job = *m_topLevelFolderMoveJob;
+    job.savePath = job.oldSavePath;
+    job.downloadPath = job.oldDownloadPath;
+    job.storageLocation = job.oldStorageLocation;
+    job.filePaths.clear();
+    startTopLevelFolderMoveJob(job.mode);
 }
 
 void TorrentImpl::processFilePathsJob()
@@ -2313,7 +2495,7 @@ void TorrentImpl::moveStorage(const Path &newPath, const MoveStorageContext cont
         return;
     }
 
-    if (m_filePathsJob)
+    if (m_filePathsJob || m_topLevelFolderMoveJob)
     {
         m_moveFinishedTriggers.enqueue([this, newPath, context]
         {
@@ -2367,6 +2549,11 @@ void TorrentImpl::handleMoveStorageJobFinished(const Path &path, const MoveStora
         m_savePath = path;
     else if (context == MoveStorageContext::ChangeDownloadPath)
         m_downloadPath = path;
+    else if ((context == MoveStorageContext::MoveTopLevelFolder) && (path == m_topLevelFolderMoveJob->storageLocation))
+    {
+        m_savePath = m_topLevelFolderMoveJob->savePath;
+        m_downloadPath = m_topLevelFolderMoveJob->downloadPath;
+    }
     m_storageIsMoving = hasOutstandingJob;
     m_nativeStatus.save_path = path.toString().toStdString();
 
@@ -2387,7 +2574,10 @@ void TorrentImpl::handleMoveStorageJobFinished(const Path &path, const MoveStora
             reload();
         }
 
-        while (m_renamingFiles.isEmpty() && !m_moveFinishedTriggers.isEmpty())
+        if (m_topLevelFolderMoveJob)
+            finishTopLevelFolderMoveJob();
+
+        while (!isMoveInProgress() && m_renamingFiles.isEmpty() && !m_moveFinishedTriggers.isEmpty())
             std::invoke(m_moveFinishedTriggers.dequeue());
     }
 }

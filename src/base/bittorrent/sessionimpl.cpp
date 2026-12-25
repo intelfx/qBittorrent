@@ -351,6 +351,8 @@ namespace
             return lt::move_flags_t::dont_replace;
         case MoveStorageMode::Overwrite:
             return lt::move_flags_t::always_replace_files;
+        case MoveStorageMode::KeepFilesInPlace:
+            return lt::move_flags_t::reset_save_path_unchecked;
         default:
             Q_UNREACHABLE();
             break;

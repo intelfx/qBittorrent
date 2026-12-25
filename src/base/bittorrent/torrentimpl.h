@@ -68,14 +68,16 @@ namespace BitTorrent
     {
         FailIfExist,
         KeepExistingFiles,
-        Overwrite
+        Overwrite,
+        KeepFilesInPlace
     };
 
     enum class MoveStorageContext
     {
         AdjustCurrentLocation,
         ChangeSavePath,
-        ChangeDownloadPath
+        ChangeDownloadPath,
+        MoveTopLevelFolder
     };
 
     enum class MaintenanceJob
@@ -215,6 +217,7 @@ namespace BitTorrent
 
         void setName(const QString &name) override;
         void setNameAndFilePaths(const QString &name, const PathList &newFilePaths) override;
+        void moveTopLevelFolder(TopLevelFolderMove move) override;
         void setSequentialDownload(bool enable) override;
         void setFirstLastPiecePriority(bool enabled) override;
         void stop() override;
@@ -306,6 +309,18 @@ namespace BitTorrent
             QSet<Path> createdFolders;
         };
 
+        struct TopLevelFolderMoveJob
+        {
+            Path savePath;
+            Path downloadPath;
+            Path storageLocation;
+            PathList filePaths; // empty if files are already renamed
+            Path oldSavePath;
+            Path oldDownloadPath;
+            Path oldStorageLocation;
+            MoveStorageMode mode = MoveStorageMode::KeepFilesInPlace;
+        };
+
         struct FolderRenameInfo
         {
             int folderRenameJobID = -1;
@@ -332,6 +347,9 @@ namespace BitTorrent
         void processFilePathsJob();
         void handleFilePathsJobFileRenamed(int index, bool isRenamed);
         void finishFilePathsJob();
+        void startTopLevelFolderMoveJob(MoveStorageMode mode);
+        void rollBackTopLevelFolderMoveJob();
+        void finishTopLevelFolderMoveJob();
         void throwIfContentIsBusy() const;
         void setOwnName(const QString &ownName);
         void updateAutomaticName();
@@ -385,6 +403,7 @@ namespace BitTorrent
         QQueue<FolderRenameInfo> m_renamingFolders;
         int m_nextFolderRenameJobID = 0;
         std::unique_ptr<FilePathsJob> m_filePathsJob;
+        std::unique_ptr<TopLevelFolderMoveJob> m_topLevelFolderMoveJob;
 
         QQueue<EventTrigger> m_statusUpdatedTriggers;
 
