@@ -75,7 +75,7 @@ public:
     void applyChangedFilePaths();
 
 signals:
-    void renameFailed(const QString &firstErrorMessage, qsizetype errorsCount);
+    void renameFailed(const QString &errorMessage);
 
 private:
     int getFilesCount() const;

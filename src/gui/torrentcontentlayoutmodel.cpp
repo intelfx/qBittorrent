@@ -165,26 +165,18 @@ bool TorrentContentLayoutModel::haveChangedFilePaths() const
 
 void TorrentContentLayoutModel::applyChangedFilePaths()
 {
-    QString firstErrorMessage;
-    qsizetype failedCount = 0;
+    PathList filePaths = m_contentHandler->filePaths();
     for (const auto &[index, changedFilePath] : asConst(m_changedFilePaths).asKeyValueRange())
+        filePaths[index] = changedFilePath;
+
+    try
     {
-        try
-        {
-            const Path currentFilePath = m_contentHandler->filePath(index);
-            m_contentHandler->renameFile(currentFilePath, changedFilePath);
-        }
-        catch (const RuntimeError &error)
-        {
-            if (failedCount == 0)
-                firstErrorMessage = error.message();
-
-            ++failedCount;
-        }
+        m_contentHandler->setFilePaths(filePaths);
     }
-
-    if (failedCount > 0)
-        emit renameFailed(firstErrorMessage, failedCount);
+    catch (const RuntimeError &error)
+    {
+        emit renameFailed(error.message());
+    }
 }
 
 int TorrentContentLayoutModel::getFilesCount() const

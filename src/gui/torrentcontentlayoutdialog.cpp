@@ -114,15 +114,8 @@ TorrentContentLayoutDialog::TorrentContentLayoutDialog(BitTorrent::TorrentConten
     });
 
     connect(m_model, &TorrentContentLayoutModel::renameFailed, this
-            , [this](const QString &firstErrorMessage, const qsizetype errorsCount)
+            , [this](const QString &errorMessage)
     {
-        QString errorMessage = firstErrorMessage;
-        if (errorsCount > 1)
-        {
-            errorMessage.append(u'\n' + tr("There are %n more renaming error(s)."
-                    , "There are 5 more renaming errors.", (errorsCount - 1)));
-        }
-
         RaisedMessageBox::warning(this, tr("Rename error"), errorMessage);
     });
 
