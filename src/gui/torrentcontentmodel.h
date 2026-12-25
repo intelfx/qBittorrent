@@ -110,6 +110,8 @@ private:
     void onFolderRenamed(const Path &newFolderPath, const Path &oldFolderPath);
     void onFolderRenamingFailed(const Path &newFolderPath, const Path &oldFolderPath
             , const QHash<int, Path> &renamedFiles, const QList<int> &failedFileIndexes);
+    void onFilePathsChanged(const PathList &oldFilePaths);
+    bool renameItems(const PathList &oldFilePaths, const PathList &newFilePaths);
 
     void updateFilesProgress();
     void updateFilesPriorities();

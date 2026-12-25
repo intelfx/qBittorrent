@@ -138,7 +138,7 @@ public:
     int filesCount() const override;
     qlonglong fileSize(int index) const override;
     Path filePath(int index) const override;
-    PathList filePaths() const;
+    PathList filePaths() const override;
     QList<BitTorrent::DownloadPriority> filePriorities() const override;
     QList<qreal> filesProgress() const override;
     QFuture<QList<qreal>> fetchAvailableFileFractions() const override;
@@ -152,6 +152,7 @@ public:
 
 private:
     void doRenameFolder(const Path &oldFolderPath, const Path &newFolderPath) override;
+    void doSetFilePaths(const PathList &newFilePaths) override;
     void doRenameFile(int index, const Path &newFilePath);
 
     const BitTorrent::TorrentInfo &m_torrentInfo;
@@ -1043,4 +1044,11 @@ void AddNewTorrentDialog::TorrentContentAdaptor::doRenameFolder(const Path &oldF
     }
 
     emit folderRenamed(newFolderPath, oldFolderPath, renamedFiles);
+}
+
+void AddNewTorrentDialog::TorrentContentAdaptor::doSetFilePaths(const PathList &newFilePaths)
+{
+    const PathList oldFilePaths = filePaths();
+    m_filePaths = newFilePaths;
+    emit filePathsChanged(oldFilePaths);
 }

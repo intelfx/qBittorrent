@@ -46,6 +46,8 @@ TorrentContentLayoutModel::TorrentContentLayoutModel(BitTorrent::TorrentContentH
             , this, &TorrentContentLayoutModel::onFolderRenamed);
     connect(m_contentHandler, &BitTorrent::TorrentContentHandler::folderRenamingFailed
             , this, &TorrentContentLayoutModel::onFolderRenamingFailed);
+    connect(m_contentHandler, &BitTorrent::TorrentContentHandler::filePathsChanged
+            , this, &TorrentContentLayoutModel::onFilePathsChanged);
 }
 
 QVariant TorrentContentLayoutModel::headerData(const int section, const Qt::Orientation orientation, const int role) const
@@ -224,6 +226,15 @@ void TorrentContentLayoutModel::onFolderRenamingFailed([[maybe_unused]] const Pa
 {
     for (auto iter = renamedFiles.keyBegin(); iter != renamedFiles.keyEnd(); ++iter)
         onFileRenamed(*iter);
+}
+
+void TorrentContentLayoutModel::onFilePathsChanged(const PathList &oldFilePaths)
+{
+    for (int i = 0; i < oldFilePaths.size(); ++i)
+    {
+        if (oldFilePaths.at(i).data() != m_contentHandler->filePath(i).data())
+            onFileRenamed(i);
+    }
 }
 
 Qt::ItemFlags TorrentContentLayoutModel::flags(const QModelIndex &index) const

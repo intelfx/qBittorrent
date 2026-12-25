@@ -208,7 +208,6 @@ namespace BitTorrent
         virtual void setShareLimits(ShareLimits shareLimits) = 0;
         virtual ShareLimits effectiveShareLimits() const = 0;
 
-        virtual PathList filePaths() const = 0;
         virtual PathList actualFilePaths() const = 0;
 
         virtual TorrentInfo info() const = 0;
