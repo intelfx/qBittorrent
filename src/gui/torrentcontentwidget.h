@@ -130,6 +130,8 @@ private:
             , const std::function<QList<BitTorrent::FilePaths::EntryMove> (const QString &text)> &getMoves
             , const std::function<void (QLineEdit *lineEdit)> &setupLineEdit);
     void moveSelectedEntries();
+    void flattenSelectedFolders();
+    void extractSelectedEntries();
     void batchRenameFiles();
     void applyPriorities(BitTorrent::DownloadPriority priority);
     void applyPrioritiesByOrder();
