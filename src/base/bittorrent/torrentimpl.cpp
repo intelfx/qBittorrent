@@ -1668,13 +1668,33 @@ qreal TorrentImpl::popularity() const
 
 void TorrentImpl::setName(const QString &name)
 {
-    const QString ownName = hasMetadata() ? TorrentNaming::ownName(name, m_name, m_automaticName, m_automaticName) : name;
+    setOwnName(hasMetadata() ? TorrentNaming::ownName(name, m_name, m_automaticName, m_automaticName) : name);
+}
+
+void TorrentImpl::setOwnName(const QString &ownName)
+{
     if (m_name != ownName)
     {
         m_name = ownName;
         deferredRequestResumeData();
         m_session->handleTorrentNameChanged(this);
     }
+}
+
+void TorrentImpl::setNameAndFilePaths(const QString &name, const PathList &newFilePaths)
+{
+    if (newFilePaths.size() != filesCount())
+        throw RuntimeError(tr("The number of paths doesn't match the number of files."));
+
+    if (const auto result = FilePaths::check(newFilePaths); !result)
+        throw RuntimeError(result.error());
+
+    throwIfContentIsBusy();
+    startFilePathsJob(newFilePaths, [this, name, oldAutomaticName = m_automaticName](const bool isSuccessful)
+    {
+        if (isSuccessful)
+            setOwnName(TorrentNaming::ownName(name, m_name, oldAutomaticName, m_automaticName));
+    });
 }
 
 void TorrentImpl::updateAutomaticName()

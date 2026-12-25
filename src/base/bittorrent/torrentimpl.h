@@ -214,6 +214,7 @@ namespace BitTorrent
         TorrentAnnounceStatus announceStatus() const override;
 
         void setName(const QString &name) override;
+        void setNameAndFilePaths(const QString &name, const PathList &newFilePaths) override;
         void setSequentialDownload(bool enable) override;
         void setFirstLastPiecePriority(bool enabled) override;
         void stop() override;
@@ -332,6 +333,7 @@ namespace BitTorrent
         void handleFilePathsJobFileRenamed(int index, bool isRenamed);
         void finishFilePathsJob();
         void throwIfContentIsBusy() const;
+        void setOwnName(const QString &ownName);
         void updateAutomaticName();
         void removeEmptyParentFolders(const Path &actualFilePath) const;
         void removeCreatedFolders(const Path &actualFilePath) const;

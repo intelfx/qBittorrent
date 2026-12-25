@@ -276,6 +276,9 @@ namespace BitTorrent
         virtual TorrentAnnounceStatus announceStatus() const = 0;
 
         virtual void setName(const QString &name) = 0;
+        // Torrent is renamed only if its files are renamed successfully.
+        // Throws `RuntimeError` in the same cases as `setFilePaths()`.
+        virtual void setNameAndFilePaths(const QString &name, const PathList &newFilePaths) = 0;
         virtual void setSequentialDownload(bool enable) = 0;
         virtual void setFirstLastPiecePriority(bool enabled) = 0;
         virtual void stop() = 0;
