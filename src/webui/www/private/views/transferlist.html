@@ -65,6 +65,19 @@
                 mergeStatistics: (element, ref) => {
                     mergeSelectedTorrentsStatisticsFN();
                 },
+                markMergeSource: (element, ref) => {
+                    const hashes = torrentsTable.selectedRowsIds();
+                    if (hashes.length === 1)
+                        window.qBittorrent.MergeSource.setHash(hashes[0]);
+                },
+                mergeMarkedTorrent: (element, ref) => {
+                    const hashes = torrentsTable.selectedRowsIds();
+                    if (hashes.length === 1)
+                        mergeStatisticsFN(window.qBittorrent.MergeSource.getHash(), hashes[0]);
+                },
+                clearMergeSource: (element, ref) => {
+                    window.qBittorrent.MergeSource.setHash("");
+                },
                 queueTop: (element, ref) => {
                     setQueuePositionFN("topPrio");
                 },

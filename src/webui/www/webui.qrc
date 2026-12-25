@@ -407,6 +407,7 @@
         <file>private/scripts/lib/MooTools-More-1.6.0-compat-compressed.js</file>
         <file>private/scripts/lib/vanillaSelectBox.js</file>
         <file>private/scripts/localpreferences.js</file>
+        <file>private/scripts/merge-source.js</file>
         <file>private/scripts/misc.js</file>
         <file>private/scripts/mocha-init.js</file>
         <file>private/scripts/monkeypatch.js</file>

@@ -339,6 +339,15 @@ div.toolbox.divider {
     width: 16px;
 }
 
+#mergeSource {
+    float: left;
+    max-width: 30%;
+    overflow: hidden;
+    padding: 3px 5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 #desktopFooter td {
     text-align: left;
     vertical-align: top;
