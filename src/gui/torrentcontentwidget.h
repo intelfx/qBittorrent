@@ -31,6 +31,7 @@
 
 #include <functional>
 
+#include <QSet>
 #include <QTreeView>
 
 #include "base/bittorrent/downloadpriority.h"
@@ -102,6 +103,9 @@ public:
     void checkAll();
     void checkNone();
 
+    QSet<int> highlightedFiles() const;
+    void setHighlightedFiles(const QSet<int> &fileIndexes);
+
     void setContentDragAllowed(bool allowed);
     void setContentDragEnabled(bool enabled);
 
@@ -114,6 +118,8 @@ private:
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void rowsInserted(const QModelIndex &parent, int start, int end) override;
+    void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override;
+    void dataChanged(const QModelIndex &topLeft, const QModelIndex &bottomRight, const QList<int> &roles = {}) override;
 
     QModelIndex currentNameCell() const;
     void displayColumnHeaderMenu();

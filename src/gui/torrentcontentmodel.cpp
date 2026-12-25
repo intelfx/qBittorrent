@@ -30,12 +30,17 @@
 #include "torrentcontentmodel.h"
 
 #include <algorithm>
+#include <utility>
 
+#include <QBrush>
+#include <QColor>
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFuture>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QMimeData>
+#include <QPalette>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QSet>
@@ -406,6 +411,17 @@ QVariant TorrentContentModel::data(const QModelIndex &index, const int role) con
 
         return m_fileIconProvider->icon(QFileInfo(item->name()));
 
+    case Qt::BackgroundRole:
+        if ((item->itemType() == TorrentContentModelItem::FileType)
+            && m_highlightedFiles.contains(static_cast<TorrentContentModelFile *>(item)->fileIndex()))
+        {
+            QColor color = QGuiApplication::palette().color(QPalette::Highlight);
+            color.setAlphaF(0.2f);
+            return QBrush(color);
+        }
+
+        return {};
+
     case Qt::CheckStateRole:
         if (index.column() != TorrentContentModelItem::COL_NAME)
             return {};
@@ -559,6 +575,22 @@ int TorrentContentModel::rowCount(const QModelIndex &parent) const
             : m_rootItem;
     return parentItem && (parentItem->itemType() == TorrentContentModelItem::FolderType)
             ? static_cast<const TorrentContentModelFolder *>(parentItem)->childCount() : 0;
+}
+
+QSet<int> TorrentContentModel::highlightedFiles() const
+{
+    return m_highlightedFiles;
+}
+
+void TorrentContentModel::setHighlightedFiles(const QSet<int> &fileIndexes)
+{
+    const QSet<int> oldHighlightedFiles = std::exchange(m_highlightedFiles, fileIndexes);
+    const QSet<int> changedFiles = (oldHighlightedFiles - fileIndexes) + (fileIndexes - oldHighlightedFiles);
+    for (const int fileIndex : changedFiles)
+    {
+        const QModelIndex itemIndex = index(m_filesIndex.at(fileIndex));
+        emit dataChanged(itemIndex, itemIndex.siblingAtColumn(TorrentContentModelItem::NB_COL - 1), {Qt::BackgroundRole});
+    }
 }
 
 QMimeData *TorrentContentModel::mimeData(const QModelIndexList &indexes) const
@@ -910,6 +942,7 @@ void TorrentContentModel::setContentHandler(BitTorrent::TorrentContentHandler *c
     {
         m_contentHandler->disconnect(this);
         m_filesIndex.clear();
+        m_highlightedFiles.clear();
         m_itemByPath.clear();
         m_rootItem->deleteAllChildren();
     }
