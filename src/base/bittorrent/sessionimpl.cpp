@@ -2664,6 +2664,8 @@ bool SessionImpl::removeTorrent(const TorrentID &id, const TorrentRemoveOption d
     qDebug("Deleting torrent with ID: %s", qUtf8Printable(torrentID.toString()));
     emit torrentAboutToBeRemoved(torrent);
 
+    m_mergedTorrentIDs.remove(torrentID);
+
     if (const InfoHash infoHash = torrent->infoHash(); infoHash.isHybrid())
         m_hybridTorrentsByAltID.remove(TorrentID::fromSHA1Hash(infoHash.v1()));
 
@@ -3434,6 +3436,26 @@ void SessionImpl::saveTorrentsQueue()
 
     m_resumeDataStorage->storeQueue(queue);
     m_needSaveTorrentsQueue = false;
+}
+
+bool SessionImpl::mergeTorrentStatistics(const TorrentID &sourceID, const TorrentID &targetID, const bool removeSource)
+{
+    const TorrentImpl *source = m_torrents.value(sourceID);
+    TorrentImpl *target = m_torrents.value(targetID);
+    if (!source || !target || (source == target))
+        return false;
+
+    // Statistics of the source that is about to be removed is already merged
+    if (std::ranges::find(asConst(m_mergedTorrentIDs), sourceID) != m_mergedTorrentIDs.cend())
+        return false;
+
+    target->addStatistics(*source);
+    if (removeSource)
+        m_mergedTorrentIDs.insert(targetID, sourceID);
+
+    LogMsg(tr("Merged statistics of torrents. Source: \"%1\". Target: \"%2\"").arg(source->name(), target->name()));
+    emit torrentsUpdated({target});
+    return true;
 }
 
 void SessionImpl::removeTorrentsQueue()
@@ -5693,6 +5715,10 @@ void SessionImpl::handleTorrentResumeDataReady(TorrentImpl *const torrent, LoadT
         m_resumeDataStorage->remove(iter.value());
         m_changedTorrentIDs.erase(iter);
     }
+
+    for (const TorrentID &sourceID : asConst(m_mergedTorrentIDs.values(torrent->id())))
+        QMetaObject::invokeMethod(this, [this, sourceID] { removeTorrent(sourceID, TorrentRemoveOption::KeepContent); }, Qt::QueuedConnection);
+    m_mergedTorrentIDs.remove(torrent->id());
 }
 
 void SessionImpl::handleTorrentInfoHashChanged(TorrentImpl *torrent, const InfoHash &prevInfoHash)
@@ -6884,6 +6910,9 @@ void SessionImpl::handleSaveResumeDataFailedAlert(const lt::save_resume_data_fai
     TorrentImpl *torrent = getTorrent(alert->handle);
     if (!torrent) [[unlikely]]
         return;
+
+    if (m_mergedTorrentIDs.remove(torrent->id()) > 0)
+        LogMsg(tr("Torrent isn't removed after merging its statistics because the target torrent couldn't be saved. Target: \"%1\"").arg(torrent->name()), Log::WARNING);
 
     if (alert->error != lt::errors::resume_data_not_modified)
     {

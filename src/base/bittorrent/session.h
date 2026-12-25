@@ -489,6 +489,9 @@ namespace BitTorrent
         virtual bool isKnownTorrent(const InfoHash &infoHash) const = 0;
         virtual bool addTorrent(const TorrentDescriptor &torrentDescr, const AddTorrentParams &params = {}) = 0;
         virtual bool removeTorrent(const TorrentID &id, TorrentRemoveOption deleteOption = TorrentRemoveOption::KeepContent) = 0;
+        // Adds transfer amounts and times of the source torrent to the target one.
+        // The source is removed (without its content) only after the target is saved.
+        virtual bool mergeTorrentStatistics(const TorrentID &sourceID, const TorrentID &targetID, bool removeSource) = 0;
         virtual bool downloadMetadata(const TorrentDescriptor &torrentDescr) = 0;
         virtual bool cancelDownloadMetadata(const TorrentID &id) = 0;
 

@@ -1046,12 +1046,12 @@ QDateTime TorrentImpl::lastSeenComplete() const
 
 qlonglong TorrentImpl::activeTime() const
 {
-    return lt::total_seconds(m_nativeStatus.active_duration);
+    return lt::total_seconds(activeDuration());
 }
 
 qlonglong TorrentImpl::finishedTime() const
 {
-    return lt::total_seconds(m_nativeStatus.finished_duration);
+    return lt::total_seconds(finishedDuration());
 }
 
 qlonglong TorrentImpl::timeSinceUpload() const
@@ -1414,12 +1414,12 @@ QString TorrentImpl::error() const
 
 qlonglong TorrentImpl::totalDownload() const
 {
-    return m_nativeStatus.all_time_download;
+    return allTimeDownload();
 }
 
 qlonglong TorrentImpl::totalUpload() const
 {
-    return m_nativeStatus.all_time_upload;
+    return allTimeUpload();
 }
 
 qlonglong TorrentImpl::eta() const
@@ -1583,11 +1583,11 @@ qreal TorrentImpl::distributedCopies() const
 
 qreal TorrentImpl::realRatio() const
 {
-    const int64_t upload = m_nativeStatus.all_time_upload;
+    const int64_t upload = allTimeUpload();
     // special case for a seeder who lost its stats, also assume nobody will import a 99% done torrent
-    const int64_t download = (m_nativeStatus.all_time_download < (m_nativeStatus.total_done * 0.01))
+    const int64_t download = (allTimeDownload() < (m_nativeStatus.total_done * 0.01))
         ? m_nativeStatus.total_done
-        : m_nativeStatus.all_time_download;
+        : allTimeDownload();
 
     if (download == 0)
         return (upload == 0) ? 0 : MAX_RATIO;
@@ -1680,7 +1680,7 @@ qreal TorrentImpl::popularity() const
     // in order to produce floating-point numbers using `std::chrono::duration_cast`,
     // we should use `qreal` as `Rep` to define the `months` duration
     using months = std::chrono::duration<qreal, std::chrono::months::period>;
-    const auto activeMonths = std::chrono::duration_cast<months>(m_nativeStatus.active_duration).count();
+    const auto activeMonths = std::chrono::duration_cast<months>(activeDuration()).count();
     return (activeMonths > 0) ? (realRatio() / activeMonths) : 0;
 }
 
@@ -1697,6 +1697,51 @@ void TorrentImpl::setOwnName(const QString &ownName)
         deferredRequestResumeData();
         m_session->handleTorrentNameChanged(this);
     }
+}
+
+void TorrentImpl::addStatistics(const TorrentImpl &source)
+{
+    m_addedStatistics.uploadedSize += source.allTimeUpload();
+    m_addedStatistics.downloadedSize += source.allTimeDownload();
+    m_addedStatistics.activeTime += source.activeDuration();
+    m_addedStatistics.finishedTime += source.finishedDuration();
+    m_addedStatistics.seedingTime += source.seedingDuration();
+
+    deferredRequestResumeData();
+}
+
+qint64 TorrentImpl::allTimeUpload() const
+{
+    return m_nativeStatus.all_time_upload + m_addedStatistics.uploadedSize;
+}
+
+qint64 TorrentImpl::allTimeDownload() const
+{
+    return m_nativeStatus.all_time_download + m_addedStatistics.downloadedSize;
+}
+
+lt::seconds TorrentImpl::activeDuration() const
+{
+    return m_nativeStatus.active_duration + m_addedStatistics.activeTime;
+}
+
+lt::seconds TorrentImpl::finishedDuration() const
+{
+    return m_nativeStatus.finished_duration + m_addedStatistics.finishedTime;
+}
+
+lt::seconds TorrentImpl::seedingDuration() const
+{
+    return m_nativeStatus.seeding_duration + m_addedStatistics.seedingTime;
+}
+
+void TorrentImpl::applyAddedStatistics(lt::add_torrent_params &params) const
+{
+    params.total_uploaded += m_addedStatistics.uploadedSize;
+    params.total_downloaded += m_addedStatistics.downloadedSize;
+    params.active_time += static_cast<int>(m_addedStatistics.activeTime.count());
+    params.finished_time += static_cast<int>(m_addedStatistics.finishedTime.count());
+    params.seeding_time += static_cast<int>(m_addedStatistics.seedingTime.count());
 }
 
 void TorrentImpl::setNameAndFilePaths(const QString &name, const PathList &newFilePaths)
@@ -2375,6 +2420,10 @@ void TorrentImpl::reload()
 {
     try
     {
+        // Reloaded torrent accounts for the added statistics by itself
+        applyAddedStatistics(m_ltAddTorrentParams);
+        m_addedStatistics = {};
+
         lt::add_torrent_params p = m_ltAddTorrentParams;
         p.flags |= lt::torrent_flags::update_subscribe;
 #if LIBTORRENT_VERSION_NUM < 20100
@@ -2772,6 +2821,7 @@ void TorrentImpl::prepareResumeData(lt::add_torrent_params params)
         .shareLimits = m_shareLimits,
         .sslParameters = m_sslParams
     };
+    applyAddedStatistics(resumeData.ltAddTorrentParams);
 
     m_session->handleTorrentResumeDataReady(this, std::move(resumeData));
 }
