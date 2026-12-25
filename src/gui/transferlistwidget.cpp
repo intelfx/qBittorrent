@@ -47,6 +47,7 @@
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/torrent.h"
 #include "base/bittorrent/trackerentrystatus.h"
+#include "base/exceptions.h"
 #include "base/global.h"
 #include "base/logger.h"
 #include "base/path.h"
@@ -62,6 +63,7 @@
 #include "mainwindow.h"
 #include "optionsdialog.h"
 #include "previewselectdialog.h"
+#include "raisedmessagebox.h"
 #include "speedlimitdialog.h"
 #include "torrentcategorydialog.h"
 #include "torrentcontentlayoutdialog.h"
@@ -821,6 +823,25 @@ void TransferListWidget::editTorrentTrackers()
     trackerDialog->open();
 }
 
+void TransferListWidget::moveSelectedTorrentsTopLevelFolder(const BitTorrent::TopLevelFolderMove move)
+{
+    QStringList errorMessages;
+    for (BitTorrent::Torrent *const torrent : asConst(getSelectedTorrents()))
+    {
+        try
+        {
+            torrent->moveTopLevelFolder(move);
+        }
+        catch (const RuntimeError &error)
+        {
+            errorMessages.append(torrent->name() + u": " + error.message());
+        }
+    }
+
+    if (!errorMessages.isEmpty())
+        RaisedMessageBox::warning(this, tr("Unable to move top-level folder"), errorMessages.join(u'\n'), QMessageBox::Ok);
+}
+
 void TransferListWidget::manageTorrentContent()
 {
     const QModelIndexList selectedIndexes = selectionModel()->selectedRows();
@@ -1047,6 +1068,14 @@ void TransferListWidget::displayListMenu()
     connect(actionRename, &QAction::triggered, this, &TransferListWidget::renameSelectedTorrent);
     auto *actionManageContent = new QAction(UIThemeManager::instance()->getIcon(u"edit-rename"_s), tr("Manage content..."), listMenu);
     connect(actionManageContent, &QAction::triggered, this, &TransferListWidget::manageTorrentContent);
+    auto *actionMoveTopLevelFolderIn = new QAction(tr("Move &into location"), listMenu);
+    actionMoveTopLevelFolderIn->setToolTip(tr("Top-level folder becomes the last folder of the save path. Files are not moved."));
+    connect(actionMoveTopLevelFolderIn, &QAction::triggered, this
+            , [this] { moveSelectedTorrentsTopLevelFolder(BitTorrent::TopLevelFolderMove::IntoLocation); });
+    auto *actionMoveTopLevelFolderOut = new QAction(tr("Move &out of location"), listMenu);
+    actionMoveTopLevelFolderOut->setToolTip(tr("The last folder of the save path becomes top-level folder of the torrent. Files are not moved."));
+    connect(actionMoveTopLevelFolderOut, &QAction::triggered, this
+            , [this] { moveSelectedTorrentsTopLevelFolder(BitTorrent::TopLevelFolderMove::OutOfLocation); });
     auto *actionSequentialDownload = new TriStateAction(tr("Download in sequential order"), listMenu);
     connect(actionSequentialDownload, &QAction::triggered, this, &TransferListWidget::setSelectedTorrentsSequentialDownload);
     auto *actionFirstLastPiecePrio = new TriStateAction(tr("Download first and last pieces first"), listMenu);
@@ -1192,6 +1221,13 @@ void TransferListWidget::displayListMenu()
     listMenu->addAction(actionDelete);
     listMenu->addSeparator();
     listMenu->addAction(actionSetTorrentPath);
+    if (oneHasMetadata)
+    {
+        QMenu *topLevelFolderMenu = listMenu->addMenu(UIThemeManager::instance()->getIcon(u"directory"_s), tr("Top-&level folder"));
+        topLevelFolderMenu->setToolTipsVisible(true);
+        topLevelFolderMenu->addAction(actionMoveTopLevelFolderIn);
+        topLevelFolderMenu->addAction(actionMoveTopLevelFolderOut);
+    }
     if (selectedIndexes.size() == 1)
     {
         listMenu->addAction(actionRename);

@@ -44,6 +44,8 @@ class TransferListSortModel;
 namespace BitTorrent
 {
     class Torrent;
+
+    enum class TopLevelFolderMove;
 }
 
 enum class CopyInfohashPolicy
@@ -135,6 +137,7 @@ private:
     void askAddTagsForSelection();
     void editTorrentTrackers();
     void manageTorrentContent();
+    void moveSelectedTorrentsTopLevelFolder(BitTorrent::TopLevelFolderMove move);
     void exportTorrent();
     void confirmRemoveAllTagsForSelection();
     TagSet askTagsForSelection(const QString &dialogTitle);
