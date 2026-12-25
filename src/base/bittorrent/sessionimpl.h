@@ -466,6 +466,7 @@ namespace BitTorrent
         bool isKnownTorrent(const InfoHash &infoHash) const override;
         bool addTorrent(const TorrentDescriptor &torrentDescr, const AddTorrentParams &params = {}) override;
         bool removeTorrent(const TorrentID &id, TorrentRemoveOption deleteOption = TorrentRemoveOption::KeepContent) override;
+        bool mergeTorrentStatistics(const TorrentID &sourceID, const TorrentID &targetID, bool removeSource) override;
         bool downloadMetadata(const TorrentDescriptor &torrentDescr) override;
         bool cancelDownloadMetadata(const TorrentID &id) override;
 
@@ -873,6 +874,7 @@ namespace BitTorrent
         QHash<TorrentID, TorrentImpl *> m_hybridTorrentsByAltID;
         QHash<TorrentID, RemovingTorrentData> m_removingTorrents;
         QHash<TorrentID, TorrentID> m_changedTorrentIDs;
+        QMultiHash<TorrentID, TorrentID> m_mergedTorrentIDs; // sources to be removed once the target is saved
         QMap<QString, CategoryOptions> m_categories;
         TagSet m_tags;
 

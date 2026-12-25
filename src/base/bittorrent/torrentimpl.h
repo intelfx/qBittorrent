@@ -217,6 +217,7 @@ namespace BitTorrent
 
         void setName(const QString &name) override;
         void setNameAndFilePaths(const QString &name, const PathList &newFilePaths) override;
+        void addStatistics(const TorrentImpl &source);
         void moveTopLevelFolder(TopLevelFolderMove move) override;
         void setSequentialDownload(bool enable) override;
         void setFirstLastPiecePriority(bool enabled) override;
@@ -296,6 +297,16 @@ namespace BitTorrent
             bool isPartOfFilePathsJob = false;
         };
 
+        // It is added to the values provided by libtorrent
+        struct AddedStatistics
+        {
+            qint64 uploadedSize = 0;
+            qint64 downloadedSize = 0;
+            lt::seconds activeTime {0};
+            lt::seconds finishedTime {0};
+            lt::seconds seedingTime {0};
+        };
+
         struct FilePathsJob
         {
             PathList newFilePaths;
@@ -351,6 +362,13 @@ namespace BitTorrent
         void rollBackTopLevelFolderMoveJob();
         void finishTopLevelFolderMoveJob();
         void throwIfContentIsBusy() const;
+        qint64 allTimeUpload() const;
+        qint64 allTimeDownload() const;
+        lt::seconds activeDuration() const;
+        lt::seconds finishedDuration() const;
+        lt::seconds seedingDuration() const;
+        void applyAddedStatistics(lt::add_torrent_params &params) const;
+
         void setOwnName(const QString &ownName);
         void updateAutomaticName();
         void removeEmptyParentFolders(const Path &actualFilePath) const;
@@ -402,6 +420,8 @@ namespace BitTorrent
         QQueue<FileRenameInfo> m_renamingFiles;
         QQueue<FolderRenameInfo> m_renamingFolders;
         int m_nextFolderRenameJobID = 0;
+        AddedStatistics m_addedStatistics;
+
         std::unique_ptr<FilePathsJob> m_filePathsJob;
         std::unique_ptr<TopLevelFolderMoveJob> m_topLevelFolderMoveJob;
 
