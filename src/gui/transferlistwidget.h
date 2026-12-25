@@ -136,6 +136,7 @@ private:
     QList<BitTorrent::Torrent *> getSelectedTorrents() const;
     void askAddTagsForSelection();
     void editTorrentTrackers();
+    void renameSelectedTorrentAndFiles();
     void manageTorrentContent();
     void moveSelectedTorrentsTopLevelFolder(BitTorrent::TopLevelFolderMove move);
     void exportTorrent();

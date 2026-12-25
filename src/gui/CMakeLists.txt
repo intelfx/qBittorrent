@@ -17,6 +17,7 @@ qt_wrap_ui(UI_HEADERS
     previewselectdialog.ui
     properties/peersadditiondialog.ui
     properties/propertieswidget.ui
+    renametorrentdialog.ui
     rss/automatedrssdownloader.ui
     rss/rssfeeddialog.ui
     rss/rsswidget.ui
@@ -89,6 +90,7 @@ add_library(qbt_gui STATIC
     properties/speedwidget.h
     raisedmessagebox.h
     rss/articlelistwidget.h
+    renametorrentdialog.h
     rss/automatedrssdownloader.h
     rss/feedlistwidget.h
     rss/htmlbrowser.h
@@ -198,6 +200,7 @@ add_library(qbt_gui STATIC
     properties/speedwidget.cpp
     raisedmessagebox.cpp
     rss/articlelistwidget.cpp
+    renametorrentdialog.cpp
     rss/automatedrssdownloader.cpp
     rss/feedlistwidget.cpp
     rss/htmlbrowser.cpp
