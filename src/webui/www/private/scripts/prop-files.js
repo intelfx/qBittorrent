@@ -144,12 +144,12 @@ window.qBittorrent.PropFiles ??= (() => {
         });
     };
 
-    const multiFileRename = (hash, selectedRows) => {
+    const multiFileRename = (hash, selectedNodes) => {
         new MochaUI.Window({
             id: "multiRenamePage",
             icon: "images/qbittorrent-tray.svg",
             title: "QBT_TR(Renaming)QBT_TR[CONTEXT=TorrentContentTreeView]",
-            data: { hash: hash, selectedRows: selectedRows },
+            data: { hash: hash, selectedRows: [], selectedPaths: selectedNodes.map(node => node.path) },
             loadMethod: "xhr",
             contentURL: "rename_files.html?v=${CACHEID}",
             scrollbars: false,
@@ -170,7 +170,7 @@ window.qBittorrent.PropFiles ??= (() => {
         if (selectedNodes.length === 1)
             singleFileRename(current_hash, selectedNodes[0]);
         else if (selectedNodes.length > 1)
-            multiFileRename(current_hash, selectedRows);
+            multiFileRename(current_hash, selectedNodes);
     };
 
     const torrentFilesTable = window.qBittorrent.TorrentContent.init("torrentFilesTableDiv", window.qBittorrent.DynamicTable.TorrentFilesTable, onFilePriorityChanged, onFileRenameHandler);
