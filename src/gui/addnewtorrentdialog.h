@@ -38,6 +38,7 @@
 #include "filterpatternformat.h"
 
 class LineEdit;
+class StagedTorrentContent;
 
 namespace BitTorrent
 {
@@ -83,7 +84,6 @@ private slots:
     void contentLayoutChanged();
 
 private:
-    class TorrentContentAdaptor;
     struct Context;
 
     void showEvent(QShowEvent *event) override;
@@ -100,7 +100,7 @@ private:
     void setContentFilterPattern();
 
     Ui::AddNewTorrentDialog *m_ui = nullptr;
-    std::unique_ptr<TorrentContentAdaptor> m_contentAdaptor;
+    std::unique_ptr<StagedTorrentContent> m_contentAdaptor;
     int m_savePathIndex = -1;
     int m_downloadPathIndex = -1;
     bool m_useDownloadPath = false;
