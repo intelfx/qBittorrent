@@ -45,10 +45,12 @@
 #include <QMap>
 #include <QObject>
 #include <QQueue>
+#include <QSet>
 #include <QString>
 
 #include "base/path.h"
 #include "base/tagset.h"
+#include "filerenameplan.h"
 #include "infohash.h"
 #include "speedmonitor.h"
 #include "sslparameters.h"
@@ -287,6 +289,20 @@ namespace BitTorrent
         {
             int index = 0;
             int folderRenameJobID = -1;
+            bool isPartOfFilePathsJob = false;
+        };
+
+        struct FilePathsJob
+        {
+            PathList newFilePaths;
+            FileRenameSteps steps;
+            qsizetype currentStep = 0;
+            qsizetype pendingRenamesCount = 0;
+            FileRenameSteps completedSteps {};
+            QHash<int, Path> actualFilePaths {};
+            bool isRollingBack = false;
+            std::function<void (bool isSuccessful)> onFinished {};
+            QSet<Path> createdFolders;
         };
 
         struct FolderRenameInfo
@@ -310,6 +326,14 @@ namespace BitTorrent
 
         void doRenameFile(int index, const Path &path, int folderRenameJobID = -1);
         void doRenameFolder(const Path &oldFolderPath, const Path &newFolderPath) override;
+        void doSetFilePaths(const PathList &newFilePaths) override;
+        void startFilePathsJob(const PathList &newFilePaths, std::function<void (bool isSuccessful)> onFinished = {});
+        void processFilePathsJob();
+        void handleFilePathsJobFileRenamed(int index, bool isRenamed);
+        void finishFilePathsJob();
+        void throwIfContentIsBusy() const;
+        void removeEmptyParentFolders(const Path &actualFilePath) const;
+        void removeCreatedFolders(const Path &actualFilePath) const;
 
         Path makeActualPath(int index, const Path &path) const;
         Path makeUserPath(const Path &path) const;
@@ -356,6 +380,7 @@ namespace BitTorrent
         QQueue<FileRenameInfo> m_renamingFiles;
         QQueue<FolderRenameInfo> m_renamingFolders;
         int m_nextFolderRenameJobID = 0;
+        std::unique_ptr<FilePathsJob> m_filePathsJob;
 
         QQueue<EventTrigger> m_statusUpdatedTriggers;
 

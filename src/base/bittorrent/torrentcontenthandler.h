@@ -48,6 +48,7 @@ namespace BitTorrent
         virtual bool hasMetadata() const = 0;
         virtual int filesCount() const = 0;
         virtual Path filePath(int index) const = 0;
+        virtual PathList filePaths() const = 0;
         virtual qlonglong fileSize(int index) const = 0;
         virtual Path actualStorageLocation() const = 0;
         virtual Path actualFilePath(int fileIndex) const = 0;
@@ -68,14 +69,28 @@ namespace BitTorrent
         void renameFile(const Path &oldPath, const Path &newPath);
         void renameFolder(const Path &oldFolderPath, const Path &newFolderPath);
 
+        /**
+         * @brief changes paths of any number of files at once
+         *
+         * Either all of the files are renamed or none of them.
+         * Result is reported by either `filePathsChanged()` or `filePathsChangeFailed()`.
+         *
+         * @param newFilePaths paths of all files in file index order
+         * @throws RuntimeError if files cannot be renamed
+         */
+        void setFilePaths(const PathList &newFilePaths);
+
     signals:
         void metadataReceived();
         void fileRenamed(int index, const Path &oldFilePath);
         void folderRenamed(const Path &newFolderPath, const Path &oldFolderPath, const QHash<int, Path> &renamedFiles);
         void folderRenamingFailed(const Path &newFolderPath, const Path &oldFolderPath
                 , const QHash<int, Path> &renamedFiles, const QList<int> &failedFileIndexes);
+        void filePathsChanged(const PathList &oldFilePaths);
+        void filePathsChangeFailed(const QString &errorMessage);
 
     protected:
         virtual void doRenameFolder(const Path &oldFolderPath, const Path &newFolderPath) = 0;
+        virtual void doSetFilePaths(const PathList &newFilePaths) = 0;
     };
 }

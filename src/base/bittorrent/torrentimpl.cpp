@@ -1861,6 +1861,9 @@ void TorrentImpl::resetTrackerEntryStatuses()
 
 void TorrentImpl::doRenameFolder(const Path &oldFolderPath, const Path &newFolderPath)
 {
+    if (m_filePathsJob)
+        throw RuntimeError(tr("Files of the torrent are being moved or renamed."));
+
     const int folderRenameJobID = m_nextFolderRenameJobID++;
     m_renamingFolders.enqueue(
     {
@@ -1878,6 +1881,194 @@ void TorrentImpl::doRenameFolder(const Path &oldFolderPath, const Path &newFolde
             const Path newActualFilePath = makeActualPath(i, newFilePath);
             doRenameFile(i, newActualFilePath, folderRenameJobID);
         }
+    }
+}
+
+void TorrentImpl::doSetFilePaths(const PathList &newFilePaths)
+{
+    throwIfContentIsBusy();
+    startFilePathsJob(newFilePaths);
+}
+
+void TorrentImpl::throwIfContentIsBusy() const
+{
+    if (!hasMetadata() || (m_maintenanceJob != MaintenanceJob::None))
+        throw RuntimeError(tr("Metadata of the torrent isn't available yet."));
+
+    if (m_filePathsJob || !m_renamingFiles.isEmpty() || isMoveInProgress())
+        throw RuntimeError(tr("Files of the torrent are being moved or renamed."));
+}
+
+void TorrentImpl::startFilePathsJob(const PathList &newFilePaths, std::function<void (bool isSuccessful)> onFinished)
+{
+    Q_ASSERT(!m_filePathsJob);
+    Q_ASSERT(newFilePaths.size() == filesCount());
+
+    const PathList oldActualFilePaths = actualFilePaths();
+    PathList newActualFilePaths = oldActualFilePaths;
+    for (int i = 0; i < newFilePaths.size(); ++i)
+    {
+        const Path &newFilePath = newFilePaths.at(i);
+        if (newFilePath.data() != filePath(i).data())
+            newActualFilePaths[i] = makeActualPath(i, newFilePath);
+    }
+
+    const FileRenameSteps steps = planFileRenames(oldActualFilePaths, newActualFilePaths);
+    if (const auto result = checkFileRenames(actualStorageLocation(), steps); !result)
+        throw RuntimeError(result.error());
+
+    m_filePathsJob = std::make_unique<FilePathsJob>(FilePathsJob
+    {
+        .newFilePaths = newFilePaths,
+        .steps = steps,
+        .onFinished = std::move(onFinished)
+    });
+    processFilePathsJob();
+}
+
+void TorrentImpl::processFilePathsJob()
+{
+    FilePathsJob &job = *m_filePathsJob;
+    while ((job.currentStep < job.steps.size()) && job.steps.at(job.currentStep).isEmpty())
+        ++job.currentStep;
+
+    if (job.currentStep >= job.steps.size())
+    {
+        finishFilePathsJob();
+        return;
+    }
+
+    const QList<FileRename> &step = job.steps.at(job.currentStep);
+    job.pendingRenamesCount = step.size();
+    job.completedSteps.emplaceBack();
+
+    if (!job.isRollingBack)
+    {
+        for (const FileRename &rename : step)
+        {
+            for (Path folder = rename.to.parentPath(); !folder.isEmpty(); folder = folder.parentPath())
+            {
+                if ((actualStorageLocation() / folder).exists())
+                    break;
+                job.createdFolders.insert(folder);
+            }
+        }
+    }
+
+    const QList<lt::file_index_t> nativeIndexes = m_torrentInfo.nativeIndexes();
+    for (const FileRename &rename : step)
+    {
+        m_renamingFiles.enqueue({.index = rename.index, .isPartOfFilePathsJob = true});
+        m_nativeHandle.rename_file(nativeIndexes.at(rename.index), rename.to.toString().toStdString());
+    }
+}
+
+void TorrentImpl::handleFilePathsJobFileRenamed(const int index, const bool isRenamed)
+{
+    Q_ASSERT(m_filePathsJob);
+
+    FilePathsJob &job = *m_filePathsJob;
+    const QList<FileRename> step = job.steps.at(job.currentStep);
+    const FileRename &rename = step.at(step.size() - job.pendingRenamesCount);
+    Q_ASSERT(rename.index == index);
+
+    if (isRenamed)
+    {
+        job.completedSteps.last().append(rename);
+        job.actualFilePaths.insert(index, rename.to);
+    }
+
+    --job.pendingRenamesCount;
+    if (job.pendingRenamesCount > 0)
+        return;
+
+    for (const FileRename &completedRename : asConst(job.completedSteps.last()))
+    {
+        // Rolling back shouldn't remove empty folders that had existed before the job was started
+        if (job.isRollingBack)
+            removeCreatedFolders(completedRename.from);
+        else
+            removeEmptyParentFolders(completedRename.from);
+    }
+
+    const bool isStepCompleted = (job.completedSteps.last().size() == step.size());
+    if (isStepCompleted || job.isRollingBack)
+    {
+        ++job.currentStep;
+    }
+    else
+    {
+        // Folders could have been created for the files that weren't renamed
+        for (const FileRename &attemptedRename : step)
+            removeCreatedFolders(attemptedRename.to);
+
+        job.steps = reversedFileRenames(job.completedSteps);
+        job.completedSteps.clear();
+        job.currentStep = 0;
+        job.isRollingBack = true;
+    }
+
+    processFilePathsJob();
+}
+
+void TorrentImpl::finishFilePathsJob()
+{
+    const std::unique_ptr<FilePathsJob> job = std::move(m_filePathsJob);
+    const bool isSuccessful = !job->isRollingBack;
+
+    const PathList oldFilePaths = m_filePaths;
+    if (isSuccessful)
+    {
+        m_filePaths = job->newFilePaths;
+    }
+    else
+    {
+        // Paths of some files are still changed if they couldn't be renamed back
+        for (const auto &[index, actualFilePath] : asConst(job->actualFilePaths).asKeyValueRange())
+            m_filePaths[index] = makeUserPath(actualFilePath);
+    }
+
+    QList<int> renamedFileIndexes;
+    for (int i = 0; i < m_filePaths.size(); ++i)
+    {
+        if (m_filePaths.at(i).data() != oldFilePaths.at(i).data())
+            renamedFileIndexes.append(i);
+    }
+
+    if (!renamedFileIndexes.isEmpty())
+    {
+        emit filePathsChanged(oldFilePaths);
+
+        for (const int index : asConst(renamedFileIndexes))
+            m_session->handleTorrentContentFileRenamed(this, index, oldFilePaths.at(index));
+    }
+
+    if (!isSuccessful)
+        emit filePathsChangeFailed(tr("Failed to rename files of the torrent. See the log for details."));
+
+    // Files could have been completed or their priorities could have been changed in the meantime
+    manageActualFilePaths();
+    deferredRequestResumeData();
+
+    if (job->onFinished)
+        job->onFinished(isSuccessful);
+}
+
+void TorrentImpl::removeEmptyParentFolders(const Path &actualFilePath) const
+{
+    for (Path folder = actualFilePath.parentPath(); !folder.isEmpty(); folder = folder.parentPath())
+    {
+        if (!Utils::Fs::rmdir(actualStorageLocation() / folder))
+            break;
+    }
+}
+
+void TorrentImpl::removeCreatedFolders(const Path &actualFilePath) const
+{
+    for (Path folder = actualFilePath.parentPath(); m_filePathsJob->createdFolders.contains(folder); folder = folder.parentPath())
+    {
+        if (!Utils::Fs::rmdir(actualStorageLocation() / folder))
+            break;
     }
 }
 
@@ -2082,6 +2273,18 @@ void TorrentImpl::moveStorage(const Path &newPath, const MoveStorageContext cont
         return;
     }
 
+    if (m_filePathsJob)
+    {
+        m_moveFinishedTriggers.enqueue([this, newPath, context]
+        {
+            if (context == MoveStorageContext::AdjustCurrentLocation)
+                adjustStorageLocation();
+            else
+                moveStorage(newPath, context);
+        });
+        return;
+    }
+
     const auto mode = (context == MoveStorageContext::AdjustCurrentLocation)
             ? MoveStorageMode::Overwrite : MoveStorageMode::KeepExistingFiles;
     if (m_session->addMoveTorrentStorageJob(this, newPath, mode, context))
@@ -2100,6 +2303,9 @@ void TorrentImpl::renameFile(const int index, const Path &path)
     Q_ASSERT((index >= 0) && (index < filesCount()));
     if ((index < 0) || (index >= filesCount())) [[unlikely]]
         return;
+
+    if (m_filePathsJob)
+        throw RuntimeError(tr("Files of the torrent are being moved or renamed."));
 
     const Path targetActualPath = makeActualPath(index, path);
     doRenameFile(index, targetActualPath);
@@ -2368,6 +2574,16 @@ void TorrentImpl::handleFileRenamed(const lt::file_index_t nativeFileIndex, cons
 #endif
 
     const FileRenameInfo currentFileRenameInfo = m_renamingFiles.dequeue();
+    if (currentFileRenameInfo.isPartOfFilePathsJob)
+    {
+        handleFilePathsJobFileRenamed(fileIndex, true);
+
+        while (!isMoveInProgress() && m_renamingFiles.isEmpty() && !m_moveFinishedTriggers.isEmpty())
+            m_moveFinishedTriggers.takeFirst()();
+
+        return;
+    }
+
     const Path oldFilePath = m_filePaths.at(fileIndex);
     const Path newFilePath = makeUserPath(newActualFilePath);
 
@@ -2465,7 +2681,11 @@ void TorrentImpl::handleFileRenameFailed(const lt::file_index_t nativeFileIndex)
     Q_ASSERT(fileIndex >= 0);
 
     const FileRenameInfo currentFileRenameInfo = m_renamingFiles.dequeue();
-    if (currentFileRenameInfo.folderRenameJobID >= 0)
+    if (currentFileRenameInfo.isPartOfFilePathsJob)
+    {
+        handleFilePathsJobFileRenamed(fileIndex, false);
+    }
+    else if (currentFileRenameInfo.folderRenameJobID >= 0)
     {
         m_renamingFolders.head().failedFileIndexes.append(fileIndex);
 
@@ -2512,8 +2732,9 @@ void TorrentImpl::handleFileCompleted(const lt::file_index_t nativeFileIndex)
 
     if (m_session->isAppendExtensionEnabled())
     {
+        // Otherwise the extension is removed when the job is finished
         const Path path = filePath(fileIndex);
-        if (actualPath != path)
+        if (!m_filePathsJob && (actualPath != path))
         {
             qDebug("Renaming %s to %s", qUtf8Printable(actualPath.toString()), qUtf8Printable(path.toString()));
             doRenameFile(fileIndex, path);
@@ -2563,6 +2784,10 @@ void TorrentImpl::handleUnwantedFolderToggled()
 
 void TorrentImpl::manageActualFilePaths()
 {
+    // It is called again when the job is finished
+    if (m_filePathsJob)
+        return;
+
     for (int i = 0; i < filesCount(); ++i)
     {
         const Path path = filePath(i);

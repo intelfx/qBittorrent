@@ -34,6 +34,7 @@
 
 #include "base/exceptions.h"
 #include "base/path.h"
+#include "torrentfilepaths.h"
 
 void BitTorrent::TorrentContentHandler::renameFile(const Path &oldPath, const Path &newPath)
 {
@@ -87,4 +88,15 @@ void BitTorrent::TorrentContentHandler::renameFolder(const Path &oldFolderPath, 
         throw RuntimeError(tr("No such folder: '%1'.").arg(oldFolderPath.toString()));
 
     doRenameFolder(oldFolderPath, newFolderPath);
+}
+
+void BitTorrent::TorrentContentHandler::setFilePaths(const PathList &newFilePaths)
+{
+    if (newFilePaths.size() != filesCount())
+        throw RuntimeError(tr("The number of paths doesn't match the number of files."));
+
+    if (const auto result = FilePaths::check(newFilePaths); !result)
+        throw RuntimeError(result.error());
+
+    doSetFilePaths(newFilePaths);
 }
