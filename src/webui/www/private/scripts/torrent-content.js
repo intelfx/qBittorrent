@@ -291,7 +291,8 @@ window.qBittorrent.TorrentContent ??= (() => {
                 size: file.size,
                 progress: window.qBittorrent.Misc.toFixedPointString((file.progress * 100), 1),
                 priority: normalizePriority(file.priority),
-                availability: file.availability
+                availability: file.availability,
+                highlighted: file.highlighted ?? false
             };
 
             return row;
@@ -385,6 +386,7 @@ window.qBittorrent.TorrentContent ??= (() => {
             childNode.progress = row.progress;
             childNode.priority = row.priority;
             childNode.availability = row.availability;
+            childNode.highlighted = row.highlighted;
             childNode.root = parent;
             parent.addChild(childNode);
         }

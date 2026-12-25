@@ -124,6 +124,7 @@ window.qBittorrent.FileTree ??= (() => {
         progress = 0;
         priority = FilePriority.Normal;
         availability = 0;
+        highlighted = false;
         depth = 0;
         root = null;
         isFolder = false;
@@ -147,7 +148,8 @@ window.qBittorrent.FileTree ??= (() => {
                 remaining: this.remaining,
                 progress: this.progress,
                 priority: this.priority,
-                availability: this.availability
+                availability: this.availability,
+                highlighted: this.highlighted
             };
         }
     }

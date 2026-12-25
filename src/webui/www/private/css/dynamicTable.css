@@ -23,6 +23,14 @@
     padding-top: 2px;
 }
 
+.dynamicTableDiv table.dynamicTable tbody tr.highlighted {
+    background-color: color-mix(
+        in srgb,
+        var(--color-background-blue) 20%,
+        transparent
+    );
+}
+
 .dynamicTableDiv table.dynamicTable tbody tr.selected {
     background-color: var(--color-background-blue);
     color: var(--color-text-white);

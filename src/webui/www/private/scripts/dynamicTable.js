@@ -2806,6 +2806,7 @@ window.qBittorrent.DynamicTable ??= (() => {
                 }
                 span.id = fileNameId;
                 span.textContent = value;
+                td.closest("tr").classList.toggle("highlighted", node.highlighted);
                 span.style.marginLeft = node.isFolder ? "0" : `${(node.depth + 1) * 20}px`;
             };
             this.columns["name"].calculateBuffer = (rowId) => {
